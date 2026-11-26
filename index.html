@@ -3094,7 +3094,7 @@ function toast(msg) { const t = $('#toast'); if (!t) return; t.textContent = msg
 function initRegie() {
   const KEY = 'adq_regie_v1';
   const DEF = {
-    btPts: 1, btSplit: false, answerTime: 15, autoFail: false, fastX2: true, decoys: '', offerTime: 10, qcmPts: 1, qcmDur: 20, sfx: true, vol: 80,
+    btPts: 1, btSplit: false, wrongPenalty: true, wrongCount: 3, answerTime: 15, autoFail: false, fastX2: true, decoys: '', offerTime: 10, qcmPts: 1, qcmDur: 20, sfx: true, vol: 80,
     liveRank: true, autoBoard: true, boardDelay: 5, jokers: true, jokerTime: 20, jokerStock: 1, consolation: true,
     jk: { retry: true, choix4: true, choix2: true, vol: true, bonus: true, bloque: true },
     sounds: { buzz: 'b:buzz', good: 'b:good', bad: 'b:bad', start: 'b:start', end: 'b:end', joker: 'b:joker', jokerPhase: 'b:suspense', reveal: 'none', roundEnd: 'b:fanfare', final: 'b:applause', board: 'none', leader: 'b:joker', finRoll: 'b:drum', finWin: 'b:fanfare', finCrowd: 'b:applause' }
@@ -3391,9 +3391,20 @@ function initRegie() {
     if (on.size > 0 && waiting.length === 0) setTimeout(() => { if (G.phase === 'jokers') launch(); }, 600);
   }
   function award(tid, base) {
+    if (base > 0 && S.teams[tid]) S.teams[tid].wrongs = 0;
     const t = S.teams[tid]; if (!t) return 0;
     const pts = base + (G.active[tid] && G.active[tid].j === 'bonus' ? 2 : 0);
     addPts(tid, pts); return pts;
+  }
+  function wrongHit(tid) {
+    const t = S.teams[tid]; if (!t || S.settings.wrongPenalty === false) return;
+    const n = Math.max(2, S.settings.wrongCount || 3);
+    t.wrongs = (t.wrongs || 0) + 1;
+    if (t.wrongs >= n) {
+      t.wrongs = 0; addPts(tid, -1); G.penal[tid] = n;
+      G.feed.push(`😬 ${t.name} : ${n} mauvaises réponses d'affilée, −1 point !`);
+      setTimeout(() => sfx('bad'), 400);
+    }
   }
   function consol(tid) {
     if (!S.settings.jokers || !S.settings.consolation || G.consol[tid] || !S.teams[tid]) return;
@@ -3432,13 +3443,13 @@ function initRegie() {
       renderAll(); return;
     }
     if (isBuzz(q) && G.phase === 'bt_offer' && G.buzz === tid) {
-      G.locked.push(tid); consol(tid); G.buzz = null; G.appelNow = false; G.phase = 'bt_play'; spResume();
+      G.locked.push(tid); wrongHit(tid); consol(tid); G.buzz = null; G.appelNow = false; G.phase = 'bt_play'; spResume();
     }
     if (q && q.type === 'qcm') { const all = Object.keys(S.teams).filter(t => !G.blocked.includes(t)); if (G.phase === 'qcm_ask' && all.length && all.every(answerDone)) { qClose(); return; } }
     renderAll();
   }
   function resetRound() {
-    Object.assign(G, { finalized: false, callouts: [], found: { title: null, artist: null }, partial: {}, buzz: null, locked: [], answers: {}, startedAt: 0, endsAt: 0, result: null, picks: {}, active: {}, blocked: [], second: {}, offers: {}, ansEnds: 0, ansExpired: false, fast: null, appelNow: false, btOpts: null, btShow: {}, q2: {}, consol: {}, feed: [], jokerEnds: 0, lastWrong: null });
+    Object.assign(G, { finalized: false, callouts: [], penal: {}, found: { title: null, artist: null }, partial: {}, buzz: null, locked: [], answers: {}, startedAt: 0, endsAt: 0, result: null, picks: {}, active: {}, blocked: [], second: {}, offers: {}, ansEnds: 0, ansExpired: false, fast: null, appelNow: false, btOpts: null, btShow: {}, q2: {}, consol: {}, feed: [], jokerEnds: 0, lastWrong: null });
     clearInterval(qTimer); clearInterval(jTimer); clearTimeout(boardT); clearInterval(aTimer); clearTimeout(oTimer);
   }
   resetRound();
@@ -3516,7 +3527,7 @@ function initRegie() {
       sfx('good'); setTimeout(spResume, 400); onRevealed(); renderAll();
     } else {
       G.locked.push(tid); G.lastWrong = { name: tname(tid), label, at: Date.now() };
-      consol(tid); sfx('bad'); renderAll();
+      wrongHit(tid); consol(tid); sfx('bad'); renderAll();
     }
   }
   const isSplit = q => !!(q && q.type === 'bt' && q.split);
@@ -3549,7 +3560,7 @@ function initRegie() {
     clearInterval(aTimer);
     const rk = 'retry';
     if (cur().type === 'bt' && canReact(tid, rk, cur())) { sfx('bad'); G.phase = 'bt_offer'; offerReact(tid, rk); renderAll(); return; }
-    G.locked.push(tid); consol(tid); G.buzz = null; G.appelNow = false; G.phase = 'bt_play'; sfx('bad'); spResume(); renderAll();
+    G.locked.push(tid); wrongHit(tid); consol(tid); G.buzz = null; G.appelNow = false; G.phase = 'bt_play'; sfx('bad'); spResume(); renderAll();
   }
   function reveal() {
     const q = cur(); if (!q) return;
@@ -3571,7 +3582,7 @@ function initRegie() {
           let base = q.pts * (tid === G.fast ? 2 : 1);
           if (q.bonus) base += Math.round(q.pts * Math.max(0, 1 - a.t / (q.dur * 1000)));
           G.result.gains[tid] = award(tid, base);
-        } else consol(tid);
+        } else { wrongHit(tid); consol(tid); }
       }
       sfx(Object.keys(G.result.gains).length ? 'good' : 'reveal'); onRevealed(); renderAll();
     }
@@ -3598,6 +3609,7 @@ function initRegie() {
     if (big && big.g >= 3) cs.push({ i: '💥', t: `+${big.g} points d'un coup pour ${tname(big.id)} !` });
     const playing = ids.filter(id => !G.blocked.includes(id));
     if (q && q.type === 'qcm' && playing.length > 1 && playing.every(id => (gains[id] || 0) > 0)) cs.push({ i: '🎯', t: 'Tout le monde a trouvé !' });
+    Object.keys(G.penal).forEach(id => { if (S.teams[id]) cs.push({ i: '😬', t: `${tname(id)} perd 1 point (${G.penal[id]} erreurs d'affilée)` }); });
     if (G.fast && S.teams[G.fast]) cs.unshift({ i: '⚡', t: `${tname(G.fast)} a été le plus rapide : points ×2 !` });
     if (!Object.keys(gains).length) cs.push({ i: '🧊', t: 'Personne n\'a marqué sur cette question' });
     G.callouts = cs.slice(0, 3);
@@ -3783,6 +3795,7 @@ function initRegie() {
       const re = []; if (st.jk.retry && types.has('bt')) re.push('🔁 Seconde chance au blind test (1 fois par partie)');
       if (re.length) L.push(['🛟', `En cas de mauvaise réponse, votre téléphone vous propose : ${re.join(' et ')}.`]);
     }
+    if (st.wrongPenalty !== false) L.push(['😬', `Attention : ${st.wrongCount || 3} mauvaises réponses d'affilée = −1 point ! Une bonne réponse remet le compteur à zéro.`]);
     L.push(['🏆', hasRounds() ? 'La partie se joue en plusieurs manches. Classement après chaque question, et grand final avec le Top 5 !' : 'Classement après chaque question, et grand final avec le Top 5 !']);
     L.push(['🤝', 'Pas de téléphone pour chercher les réponses… et que la meilleure équipe gagne !']);
     return L;
@@ -3864,6 +3877,8 @@ function initRegie() {
     if (G.blocked.includes(tid)) { v.blocked = true; const by = Object.entries(G.active).find(([, a]) => a.j === 'bloque' && a.target === tid); v.blockedBy = by ? tname(by[0]) : ''; }
     const stole = Object.entries(G.active).filter(([, a]) => a.j === 'vol' && a.target === tid).map(([x]) => tname(x)); if (stole.length) v.stolenBy = stole;
     if (G.consol[tid]) v.consol = G.consol[tid];
+    if (G.penal[tid]) v.penal = G.penal[tid];
+    if (S.settings.wrongPenalty !== false) { v.wrongs = t.wrongs || 0; v.wrongMax = Math.max(2, S.settings.wrongCount || 3); }
     if (['vote', 'vote_result'].includes(ph) && G.vote) { v.vote = voteView(); v.myVote = G.vote.votes[tid] || null; v.voteRem = Math.max(0, G.vote.ends - Date.now()); }
     const finStep = ph === 'finale' && G.fin ? G.fin.steps[G.fin.i] : null;
     if (!['jokers', 'bt_play', 'bt_buzzed', 'bt_offer', 'qcm_ask', 'qcm_closed'].includes(ph) && (!finStep || finStep.k === 'general') && Object.keys(S.teams).length) v.lb = lbView(tid);
@@ -4419,6 +4434,8 @@ Réponse : Thomas, à Venise
       <h4>Temps de réponse et rapidité</h4>
       <div class="setrow"><span class="grow">⏱ Temps pour répondre quand une équipe a la main (blind test / question ouverte), en secondes</span><input type="number" min="3" max="120" data-set="answerTime" value="${s.answerTime ?? 15}"></div>
       <div class="setrow"><span class="grow">… compter faux automatiquement quand le temps est écoulé</span><input type="checkbox" data-set="autoFail" ${s.autoFail ? 'checked' : ''}></div>
+      <div class="setrow"><span class="grow">😬 Retirer 1 point après plusieurs mauvaises réponses d'affilée</span><input type="checkbox" data-set="wrongPenalty" ${s.wrongPenalty !== false ? 'checked' : ''}></div>
+      <div class="setrow"><span class="grow">… nombre de mauvaises réponses d'affilée</span><input type="number" min="2" max="10" data-set="wrongCount" value="${s.wrongCount || 3}"></div>
       <div class="setrow"><span class="grow">⚡ Quiz QCM : points ×2 pour la 1ʳᵉ équipe qui a bien répondu</span><input type="checkbox" data-set="fastX2" ${s.fastX2 !== false ? 'checked' : ''}></div>
       <h4>Fausses propositions des jokers 2 / 4 propositions (blind test)</h4>
       <div class="muted" style="font-size:12px;margin-bottom:6px">Les fausses propositions ne sont jamais prises parmi les morceaux de ton programme. Elles viennent de ta liste ci-dessous (prioritaire), sinon d'une liste intégrée de ~140 tubes. Une par ligne : Titre - Artiste.</div>
@@ -4507,7 +4524,7 @@ Réponse : Thomas, à Venise
     mans: d => onAnswer(d.t, +d.i),
     tjk: d => openTeamJokers(d.t),
     tjkd: d => { const t = S.teams[d.t]; if (!t) return; t.jokers[d.k] = Math.max(0, (t.jokers[d.k] || 0) + +d.d); save(); openTeamJokers(d.t); },
-    resetScores: () => { if (!confirm('Nouvelle partie : scores à 0 et jokers remis au stock de départ ?')) return; for (const t of Object.values(S.teams)) { t.score = 0; t.rounds = {}; t.streak = 0; t.best = 0; t.jokers = freshJokers(); } G.played = {}; G.prevRanks = {}; G.prevScores = {}; renderAll(); },
+    resetScores: () => { if (!confirm('Nouvelle partie : scores à 0 et jokers remis au stock de départ ?')) return; for (const t of Object.values(S.teams)) { t.score = 0; t.rounds = {}; t.streak = 0; t.best = 0; t.wrongs = 0; t.jokers = freshJokers(); } G.played = {}; G.prevRanks = {}; G.prevScores = {}; renderAll(); },
     refillJ: () => { if (!confirm('Redonner le stock de départ de jokers à toutes les équipes ?')) return; for (const t of Object.values(S.teams)) t.jokers = freshJokers(); save(); toast('Jokers redistribués'); },
     clearTeams: () => { if (!confirm('Supprimer toutes les équipes ?')) return; S.teams = {}; renderAll(); },
     newCode: () => { if (!confirm('Générer un nouveau code ? Les téléphones devront rescanner le QR code.')) return; S.code = newCode(); save(); retries = 0; startPeer(); renderAll(); },
@@ -5125,6 +5142,7 @@ function initJoueur() {
     const pos = st.round ? (st.multi ? 'Manche ' + st.round.num + ' · ' : '') + st.round.qn + '/' + st.round.nq : st.num;
     const live = ['jokers', 'bt_play', 'bt_buzzed', 'bt_offer', 'qcm_ask'].includes(ph);
     const activeBadge = st.active ? `<div class="j-active">Joker actif : ${esc(jName(st.active))}</div>` : '';
+    const penalHtml = st.penal ? `<div class="j-active" style="border-color:#b9473d;color:#f0a59d;background:#2a1311">😬 ${st.penal} erreurs d'affilée : −1 point</div>` : (st.wrongMax && st.wrongs === st.wrongMax - 1 ? `<div class="j-txt" style="font-size:13px;color:#e0a85a">⚠ Encore une erreur et vous perdez 1 point !</div>` : '');
     const consolHtml = st.consol ? `<div class="j-active">🎁 Joker gagné : ${esc(jName(st.consol))}</div>` : '';
     const stolen = st.stolenBy && st.stolenBy.length ? `<div class="j-txt res-bad">🗡️ ${st.stolenBy.map(esc).join(', ')} vous retire 1 point !</div>` : '';
     const ord = n => n + (n === 1 ? 'er' : 'e');
@@ -5192,7 +5210,7 @@ function initJoueur() {
       h = `<div style="font-size:64px">⛔</div><div class="j-title res-bad">Bloqués ce tour !</div><div class="j-txt">${st.blockedBy ? esc(st.blockedBy) + ' vous a bloqués avec un joker.' : ''}</div><div class="j-txt muted">Vous rejouez à la prochaine question.</div>${stolen}`;
     } else if (ph === 'bt_play') {
       if (st.partial) h = `<div style="font-size:56px">🎵</div><div class="j-title res-good">${st.partial === 'title' ? 'Titre trouvé !' : 'Artiste trouvé !'}</div><div class="j-txt">Bien joué ! La main passe aux autres équipes pour ${st.partial === 'title' ? 'l\'artiste' : 'le titre'}.</div>`;
-      else if (st.locked) h = `<div class="j-title res-bad">Hors-jeu</div><div class="j-txt">${st.wrongLabel ? '« ' + esc(st.wrongLabel) + ' » n\'était pas la bonne réponse.' : (st.qtype === 'open' ? 'Mauvaise réponse — vous ne pouvez plus jouer sur cette question.' : 'Mauvaise réponse — vous ne pouvez plus jouer sur ce morceau.')}</div>${consolHtml}`;
+      else if (st.locked) h = `<div class="j-title res-bad">Hors-jeu</div><div class="j-txt">${st.wrongLabel ? '« ' + esc(st.wrongLabel) + ' » n\'était pas la bonne réponse.' : (st.qtype === 'open' ? 'Mauvaise réponse — vous ne pouvez plus jouer sur cette question.' : 'Mauvaise réponse — vous ne pouvez plus jouer sur ce morceau.')}</div>${penalHtml}${consolHtml}`;
       else if (pendingBuzz || pendingPick) h = `<div class="j-title">Envoyé…</div>`;
       else if (st.choices) h = `${activeBadge}<div class="j-title" style="font-size:30px">C'est quel titre ?</div><div class="j-txt muted" style="font-size:14px">Une seule tentative — le plus rapide gagne</div><div class="j-opts">${st.choices.map(c => `<button class="j-choice" data-bp="${c.i}">${esc(c.label)}</button>`).join('')}</div>`;
       else h = `${activeBadge}<div class="j-txt muted">${TYPE_NAME[st.qtype]} · ${pos}</div>${st.found && (st.found.title || st.found.artist) ? `<div class="j-active">${st.found.title ? '✓ Titre trouvé par ' + esc(st.found.title) + ' — à vous l\'artiste !' : '✓ Artiste trouvé par ' + esc(st.found.artist) + ' — à vous le titre !'}</div>` : ''}${st.img && getA(st.img) ? `<img class="j-qimg" src="${getA(st.img)}" alt="">` : ''}${st.text ? `<div class="j-q">${esc(st.text)}</div>` : ''}<button class="buzz" id="bz">BUZZ</button><div class="j-txt muted">Appuyez dès que vous reconnaissez !</div>${stolen}`;
@@ -5202,7 +5220,7 @@ function initJoueur() {
       else h = st.iBuzzed ? `<div style="font-size:54px">🎤</div><div class="j-title gold-t">Vous avez la main !</div><div class="j-txt">Donnez votre réponse à l'animateur.</div>${cd}${activeBadge}`
                           : `<div class="j-buzzav">${AVP(st.buzzAv)}</div><div class="j-title">🔔 ${esc(st.buzzName || '')}</div><div class="j-txt muted">${st.appel ? 'retente sa chance…' : 'a buzzé en premier…'}</div>${cd}`;
     } else if (ph === 'bt_reveal') {
-      h = (st.gain ? `<div class="j-title res-good">Bravo ! +${st.gain}</div>` : '') + `${st.streak >= 2 ? `<div class="j-mv"><span class="fire">🔥 ${st.streak} bonnes réponses d'affilée</span></div>` : ''}<div class="j-txt muted">La réponse</div>${st.qtype === 'open' ? `<div class="j-q">${esc(st.text || '')}</div><div class="j-title gold-t">${esc(st.answer || '—')}</div>` : `<div class="j-title">${esc(st.title || '—')}</div><div class="j-txt gold-t">${esc(st.artist || '')}</div>`}${consolHtml}`;
+      h = (st.gain ? `<div class="j-title res-good">Bravo ! +${st.gain}</div>` : '') + `${st.streak >= 2 ? `<div class="j-mv"><span class="fire">🔥 ${st.streak} bonnes réponses d'affilée</span></div>` : ''}<div class="j-txt muted">La réponse</div>${st.qtype === 'open' ? `<div class="j-q">${esc(st.text || '')}</div><div class="j-title gold-t">${esc(st.answer || '—')}</div>` : `<div class="j-title">${esc(st.title || '—')}</div><div class="j-txt gold-t">${esc(st.artist || '')}</div>`}${penalHtml}${consolHtml}`;
     } else if (ph === 'qcm_ask' || ph === 'qcm_closed') {
       const chosen = st.myChoice != null ? st.myChoice : pendingChoice;
       h = `${activeBadge}<div class="j-txt muted">Quiz · ${pos}${ph === 'qcm_ask' ? ' · <b class="gold-t" id="jt"></b>' : ''}</div>${st.img && getA(st.img) ? `<img class="j-qimg" src="${getA(st.img)}" alt="">` : ''}<div class="j-q">${esc(st.text)}</div>`;
@@ -5215,7 +5233,7 @@ function initJoueur() {
     } else if (ph === 'qcm_reveal') {
       const ok = st.myChoice === st.correct || st.myChoice2 === st.correct;
       h = (st.myChoice == null ? `<div class="j-title">Pas de réponse</div>` : (ok ? `<div class="j-title res-good">Bonne réponse ! +${st.gain}</div>${st.fast ? '<div class="j-active">⚡ Le plus rapide : points ×2 !</div>' : ''}` : `<div class="j-title res-bad">Raté…</div>`)) + (!st.fast && st.fastName ? `<div class="j-txt muted" style="font-size:14px">⚡ Le plus rapide : ${esc(st.fastName)} (×2)</div>` : '') + (st.streak >= 2 ? `<div class="j-mv"><span class="fire">🔥 ${st.streak} d'affilée</span></div>` : '');
-      h += `<div class="j-txt muted">La bonne réponse était</div><div class="j-opt" style="background:${COLORS[st.correct]};width:100%;max-width:460px"><span class="s">${SHAPES[st.correct]}</span>${esc(st.options[st.correct])}</div>${consolHtml}`;
+      h += `<div class="j-txt muted">La bonne réponse était</div><div class="j-opt" style="background:${COLORS[st.correct]};width:100%;max-width:460px"><span class="s">${SHAPES[st.correct]}</span>${esc(st.options[st.correct])}</div>${penalHtml}${consolHtml}`;
     }
     const lbOk = st.lb && st.lb.rows.length && (['bt_reveal', 'qcm_reveal', 'final'].includes(ph) || (ph === 'finale' && st.fin && st.fin.kind === 'general') || (['board', 'scores', 'final'].includes(scr) && !live) || (ph === 'ready' && st.lb.rows.some(r => r.score !== 0)));
     if (lbOk) h += lbHtml(st.lb, ph === 'ready' && !scr ? 5 : 10, !(['board', 'scores'].includes(scr) && !live));
