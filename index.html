@@ -2746,6 +2746,7 @@ button.sm.bad{background:var(--bad);border-color:var(--bad);color:#fff}
       <div class="pill">Code <b id="codeTxt"></b></div>
       <div class="pill"><b id="nconn" style="letter-spacing:0">0</b> téléphone(s)</div>
       <button class="gold" data-act="startGame" id="startBtn">▶ Démarrer la partie</button>
+      <button class="hidden" data-act="endRoundNow" id="endRoundBtn" title="Passer directement au classement de la manche">🏁 Terminer la manche</button>
       <button class="bad hidden" data-act="stopGame" id="stopBtn" title="Arrêter la partie et lancer les résultats">⏹ Arrêter la partie</button>
       <button data-act="openScreen">Écran public ↗</button>
       <button class="ghost" data-act="testPlayer" title="Ouvre une page joueur de test dans un nouvel onglet">Tester joueur</button>
@@ -3094,7 +3095,7 @@ function toast(msg) { const t = $('#toast'); if (!t) return; t.textContent = msg
 function initRegie() {
   const KEY = 'adq_regie_v1';
   const DEF = {
-    btPts: 1, btSplit: false, wrongPenalty: true, wrongCount: 3, answerTime: 15, autoFail: false, fastX2: true, decoys: '', offerTime: 10, qcmPts: 1, qcmDur: 20, sfx: true, vol: 80,
+    btPts: 1, btSplit: false, wrongPenalty: true, wrongCount: 3, answerTime: 15, autoFail: false, fastX2: true, autoDecoys: true, decoys: '', offerTime: 10, qcmPts: 1, qcmDur: 20, sfx: true, vol: 80,
     liveRank: true, autoBoard: true, boardDelay: 5, jokers: true, jokerTime: 20, jokerStock: 1, consolation: true,
     jk: { retry: true, choix4: true, choix2: true, vol: true, bonus: true, bloque: true },
     sounds: { buzz: 'b:buzz', good: 'b:good', bad: 'b:bad', start: 'b:start', end: 'b:end', joker: 'b:joker', jokerPhase: 'b:suspense', reveal: 'none', roundEnd: 'b:fanfare', final: 'b:applause', board: 'none', leader: 'b:joker', finRoll: 'b:drum', finWin: 'b:fanfare', finCrowd: 'b:applause' }
@@ -3354,9 +3355,10 @@ function initRegie() {
     const banned = new Set(); S.bank.forEach(o => { if (o.type === 'bt' && o.title) banned.add(nrm(o.title)); });
     const toLabel = line => { const m = String(line).split(/\s+[-–—]\s+/); const t = (m[0] || '').trim(), a = m.slice(1).join(' - ').trim(); return t ? { t, label: t + (a ? ' — ' + a : '') } : null; };
     const pick = list => { const out = [], seen = new Set(); for (const l of list) { const x = toLabel(l); if (!x || banned.has(nrm(x.t)) || seen.has(nrm(x.t))) continue; seen.add(nrm(x.t)); out.push(x.label); } return out; };
-    const custom = shuffle(pick((S.settings.decoys || '').split(/\r?\n/)));
-    const builtin = shuffle(pick(DECOYS)).filter(l => !custom.includes(l));
-    return [...custom, ...builtin];
+    const own = shuffle(pick((q.decoys || []).map(x => x.replace(' — ', ' - '))));
+    const custom = shuffle(pick((S.settings.decoys || '').split(/\r?\n/))).filter(l => !own.includes(l));
+    const builtin = shuffle(pick(DECOYS)).filter(l => !custom.includes(l) && !own.includes(l));
+    return [...own, ...custom, ...builtin];
   }
   function canUse(tid, k, q) {
     const t = S.teams[tid];
@@ -3670,6 +3672,7 @@ function initRegie() {
     if (voteOn() && G.vplayed.length && G.phase !== 'round_end' && endsRound()) { endRound(); return; }
     if (['bt_play', 'bt_buzzed', 'bt_offer', 'jokers', 'qcm_ask'].includes(G.phase) && !confirm('Passer cette question en cours ?')) return;
     if (G.phase !== 'round_end' && G.phase !== 'final' && endsRound()) { endRound(); return; }
+    if (G.phase === 'round_end') { let k = G.idx + 1; while (k < S.bank.length && S.bank[k].type !== 'round') k++; if (k < S.bank.length) selectQ(k); else startFinale(false); return; }
     if (G.idx + 1 < S.bank.length) selectQ(G.idx + 1);
     else if (G.phase !== 'final' && G.phase !== 'finale') startFinale(false);
   }
@@ -3786,6 +3789,7 @@ function initRegie() {
   function autoRules() {
     const st = S.settings; const types = new Set(S.bank.filter(isQ).map(q => q.type)); const L = [];
     L.push(['📱', 'Chaque équipe joue avec son téléphone : gardez cette page ouverte pendant toute la partie.']);
+    if (voteOn()) L.push(['🗳️', `Vous choisissez les thèmes ! Avant chaque manche, votez sur votre téléphone : le thème le plus choisi est joué (${plural(Math.min(Math.max(1, S.vote.rounds), themeRounds().length), 'manche')} au programme).`]);
     if (types.has('bt')) L.push(['🎵', `Blind test : appuyez sur BUZZ dès que vous reconnaissez le morceau. L'équipe qui a la main a ${st.answerTime || 15} secondes pour répondre à voix haute.${S.bank.some(q => q.type === 'bt' && q.split) ? ' 1 point pour le titre, 1 point pour l\'artiste : si vous n\'en trouvez qu\'un, la main passe aux autres.' : ''}`]);
     if (types.has('qcm')) L.push(['✅', `Quiz : choisissez votre réponse sur le téléphone avant la fin du chrono.${st.fastX2 !== false ? ' ⚡ La 1ʳᵉ équipe qui trouve la bonne réponse marque double !' : ''}`]);
     if (types.has('open')) L.push(['❓', `Questions ouvertes : buzzez puis répondez à voix haute en ${st.answerTime || 15} secondes.`]);
@@ -3793,6 +3797,7 @@ function initRegie() {
       const pre = JK.filter(k => st.jk[k] && !isReactive(k)).map(k => JOKERS[k].icon + ' ' + JOKERS[k].name);
       if (pre.length) L.push(['🃏', `Jokers : avant chaque question, vous pouvez en jouer un (${pre.join(', ')}).`]);
       const re = []; if (st.jk.retry && types.has('bt')) re.push('🔁 Seconde chance au blind test (1 fois par partie)');
+      if (st.consolation) L.push(['🎁', 'Une mauvaise réponse peut vous faire gagner un joker surprise !']);
       if (re.length) L.push(['🛟', `En cas de mauvaise réponse, votre téléphone vous propose : ${re.join(' et ')}.`]);
     }
     if (st.wrongPenalty !== false) L.push(['😬', `Attention : ${st.wrongCount || 3} mauvaises réponses d'affilée = −1 point ! Une bonne réponse remet le compteur à zéro.`]);
@@ -3934,7 +3939,8 @@ function initRegie() {
   function renderTop() {
     { const vb = $('#voteBtn'); if (vb) { vb.classList.toggle('on', voteOn()); vb.textContent = voteOn() ? `🗳️ Vote : ${plural(Math.min(S.vote.rounds, themeRounds().length), 'manche')}` : '🗳️ Vote des thèmes'; } }
     const inGame = (G.idx >= 0 || ['rules', 'vote', 'vote_result'].includes(G.phase)) && G.phase !== 'finale';
-    $('#stopBtn').classList.toggle('hidden', !inGame); $('#startBtn').classList.toggle('hidden', inGame || G.phase === 'finale');
+    $('#stopBtn').classList.toggle('hidden', !inGame);
+    $('#endRoundBtn').classList.toggle('hidden', !(hasRounds() && G.rid && G.idx >= 0 && !['round_end', 'finale', 'final', 'vote', 'vote_result', 'rules'].includes(G.phase))); $('#startBtn').classList.toggle('hidden', inGame || G.phase === 'finale');
     $('#codeTxt').textContent = S.code;
     $('#nconn').textContent = connectedTids().size;
     $('#jkToggle').checked = !!S.settings.jokers;
@@ -4137,6 +4143,9 @@ function initRegie() {
         <div class="g2"><div><label class="f">Titre</label><input id="f-title" value="${esc(q.title)}"></div><div><label class="f">Artiste</label><input id="f-artist" value="${esc(q.artist)}"></div></div>
         <div class="g3"><div><label class="f">Démarrer à (secondes)</label><input id="f-start" type="number" min="0" value="${q.start || 0}"></div><div><label class="f">Points</label><input id="f-pts" type="number" min="0" value="${q.pts}"></div><div></div></div>
         <label class="row" style="gap:8px;margin-top:12px;font-size:14px"><input type="checkbox" id="f-split" ${q.split ? 'checked' : ''}> Points séparés : titre et artiste comptent chacun</label>
+        <label class="f">🎯 Fausses propositions (jokers 2 / 4 propositions) — une par ligne : Titre - Artiste</label>
+        <textarea id="f-decoys" rows="4" style="font-size:12px" placeholder="Générées automatiquement à l'enregistrement (artistes similaires). Tu peux aussi les écrire toi-même.">${esc((q.decoys || []).join('\n'))}</textarea>
+        <div class="row" style="margin-top:6px"><button class="sm" data-act="regenDecoys">🎯 Générer des leurres similaires</button><span class="muted" style="font-size:12px">Artistes du même style, via l'annuaire Deezer (gratuit, sans compte). La musique reste jouée par ton Spotify.</span></div>
         <div class="g3" id="f-splitpts" style="${q.split ? '' : 'display:none'}"><div><label class="f">Points titre</label><input id="f-ptsT" type="number" min="0" value="${q.ptsT ?? 1}"></div><div><label class="f">Points artiste</label><input id="f-ptsA" type="number" min="0" value="${q.ptsA ?? 1}"></div><div></div></div>
         <div class="hint">Dans Spotify : clic droit sur le titre → Partager → Copier le lien du titre. « Auto-remplir » récupère le titre et la pochette ; l'artiste est à saisir. Sans lien, tu lances le morceau depuis ton logiciel DJ.<br>Les jokers « 2 / 4 propositions » piochent les fausses réponses parmi les autres morceaux de ton programme : renseigne bien titre et artiste.</div>
         <div class="mact"><button class="ghost" data-act="mclose">Annuler</button><button class="gold" data-act="msave">Enregistrer</button></div>`, 'edit');
@@ -4221,6 +4230,7 @@ function initRegie() {
       if (ED.coverFor !== uri) q.cover = '';
       q.uri = uri; q.title = $('#f-title').value.trim(); q.artist = $('#f-artist').value.trim();
       q.start = Math.max(0, parseInt($('#f-start').value) || 0); q.pts = Math.max(0, parseInt($('#f-pts').value) || 0);
+      { const ta = $('#f-decoys'); const lines = ta ? ta.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(x => x.replace(/\s+[-–—]\s+/, ' — ')) : []; const changedTA = ED.q.title !== $('#f-title').value.trim() || ED.q.artist !== $('#f-artist').value.trim(); q.decoys = lines.length && !(changedTA && lines.join('\n') === (ED.q.decoys || []).join('\n')) ? lines : []; }
       q.split = $('#f-split').checked; q.ptsT = Math.max(0, parseInt($('#f-ptsT').value) || 0); q.ptsA = Math.max(0, parseInt($('#f-ptsA').value) || 0);
     } else if (q.type === 'open') {
       q.text = $('#f-text').value.trim(); q.answer = $('#f-answer').value.trim(); q.pts = Math.max(0, parseInt($('#f-pts').value) || 0);
@@ -4239,8 +4249,68 @@ function initRegie() {
     }
     if (ED.i != null) S.bank[ED.i] = q; else S.bank.push(q);
     closeModal(); renderAll();
-    if (q.type === 'bt' && (!q.cover || !q.title)) fillMeta([q]);
+    if (q.type === 'bt' && (!q.cover || !q.title)) fillMeta([q]).then(() => { if (S.settings.autoDecoys !== false && !(q.decoys && q.decoys.length)) autoDecoys([q]); });
+    else if (q.type === 'bt' && S.settings.autoDecoys !== false && !(q.decoys && q.decoys.length)) autoDecoys([q]);
     if (q.type === 'bt' && cur() && cur().id === q.id && G.phase === 'ready') spLoad(q);
+  }
+  /* ---------- Leurres automatiques (annuaire Deezer, préparation uniquement) ---------- */
+  let dzSeq = 0;
+  function dz(path) {
+    if (window.__dzMock) return window.__dzMock(path);
+    return new Promise((res, rej) => {
+      const cb = '__dzcb' + (++dzSeq) + '_' + Date.now();
+      const sc = document.createElement('script');
+      const done = () => { clearTimeout(t); try { delete window[cb]; } catch (e) { window[cb] = undefined; } sc.remove(); };
+      const t = setTimeout(() => { done(); rej(new Error('timeout')); }, 9000);
+      window[cb] = d => { done(); if (d && d.error) rej(new Error('dz')); else res(d); };
+      sc.onerror = () => { done(); rej(new Error('net')); };
+      sc.src = 'https://api.deezer.com' + path + (path.includes('?') ? '&' : '?') + 'output=jsonp&callback=' + cb;
+      document.head.appendChild(sc);
+    });
+  }
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const cleanTitle = t => String(t || '').replace(/\s*[\(\[][^\)\]]*(remaster|version|edit|mix|live|feat|ft\.|radio|mono|stereo|from|deluxe|bonus|acoustic|instrumental|single|bande originale|soundtrack)[^\)\]]*[\)\]]/ig, '').replace(/\s+-\s+.*(remaster|version|edit|mix|live|radio|mono|stereo|acoustic|single).*$/i, '').trim();
+  async function genDecoys(q) {
+    const bannedT = new Set(S.bank.filter(o => o.type === 'bt' && o.title).map(o => nrm(o.title)));
+    let art = null;
+    const qs = [`artist:"${q.artist}" track:"${q.title}"`, `${q.title} ${q.artist}`, q.artist].filter(x => x && x.trim() && !/^artist:"" /.test(x));
+    for (const term of qs) {
+      if (!term.trim()) continue;
+      const r = await dz('/search?limit=3&q=' + encodeURIComponent(term));
+      const hit = (r.data || [])[0]; if (hit && hit.artist) { art = hit.artist; break; }
+      await wait(120);
+    }
+    if (!art) throw new Error('introuvable');
+    const out = [], seenT = new Set([nrm(q.title)]);
+    const add = (title, name) => { const t = cleanTitle(title); const k = nrm(t); if (!t || !k || bannedT.has(k) || seenT.has(k)) return false; seenT.add(k); out.push(t + ' — ' + name); return true; };
+    let rel = []; try { rel = ((await dz(`/artist/${art.id}/related?limit=20`)).data || []); } catch (e) {}
+    rel = shuffle(rel.slice(0, 12));
+    for (const a of rel) {
+      if (out.length >= 6) break;
+      await wait(120);
+      try { const tp = (await dz(`/artist/${a.id}/top?limit=5`)).data || []; for (const tr of tp) if (add(tr.title, (tr.artist && tr.artist.name) || a.name)) break; } catch (e) {}
+    }
+    if (out.length < 3) {
+      try { const tp = (await dz(`/artist/${art.id}/top?limit=10`)).data || []; for (const tr of shuffle(tp)) { if (out.length >= 4) break; add(tr.title, art.name); } } catch (e) {}
+    }
+    if (!out.length) throw new Error('vide');
+    return out;
+  }
+  let dzRunning = false;
+  async function autoDecoys(items, force) {
+    const list = items.filter(q => q.type === 'bt' && q.title && (force || !(q.decoys && q.decoys.length)));
+    if (!list.length) { if (force) toast('Aucun blind test avec titre à traiter'); return; }
+    if (dzRunning) { toast('Génération des leurres déjà en cours…'); return; }
+    dzRunning = true; let ok = 0, ko = 0;
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
+      toast(`🎯 Leurres : ${i + 1}/${list.length} · ${q.title}`);
+      try { q.decoys = await genDecoys(q); ok++; } catch (e) { ko++; }
+      if (MODAL === 'edit' && ED && ED.q.id === q.id && q.decoys) { const ta = $('#f-decoys'); if (ta) ta.value = q.decoys.join('\n'); ED.q.decoys = q.decoys; }
+      save(); renderBank(); await wait(150);
+    }
+    dzRunning = false;
+    toast(ko && !ok ? '🎯 Leurres non générés (pas de connexion ?) — la liste de secours sera utilisée' : `🎯 Leurres générés pour ${plural(ok, 'morceau')}${ko ? ` · ${ko} non trouvé${ko > 1 ? 's' : ''}` : ''}`);
   }
   async function fillMeta(items) {
     for (const q of items) {
@@ -4374,7 +4444,7 @@ function initRegie() {
     else S.bank.push(...clean);
     closeModal(); renderAll();
     toast(plural(clean.filter(isQ).length, 'question') + ' importée(s)');
-    fillMeta(clean.filter(q => q.type === 'bt' && q.uri));
+    fillMeta(clean.filter(q => q.type === 'bt' && q.uri)).then(() => { if (S.settings.autoDecoys !== false) autoDecoys(clean); });
     IMP = null;
   }
   function downloadTemplate(e) {
@@ -4438,7 +4508,9 @@ Réponse : Thomas, à Venise
       <div class="setrow"><span class="grow">… nombre de mauvaises réponses d'affilée</span><input type="number" min="2" max="10" data-set="wrongCount" value="${s.wrongCount || 3}"></div>
       <div class="setrow"><span class="grow">⚡ Quiz QCM : points ×2 pour la 1ʳᵉ équipe qui a bien répondu</span><input type="checkbox" data-set="fastX2" ${s.fastX2 !== false ? 'checked' : ''}></div>
       <h4>Fausses propositions des jokers 2 / 4 propositions (blind test)</h4>
-      <div class="muted" style="font-size:12px;margin-bottom:6px">Les fausses propositions ne sont jamais prises parmi les morceaux de ton programme. Elles viennent de ta liste ci-dessous (prioritaire), sinon d'une liste intégrée de ~140 tubes. Une par ligne : Titre - Artiste.</div>
+      <div class="setrow"><span class="grow">🎯 Générer automatiquement des leurres similaires pour chaque morceau (artistes du même style)</span><input type="checkbox" data-set="autoDecoys" ${s.autoDecoys !== false ? 'checked' : ''}></div>
+      <div class="row" style="margin:4px 0 8px"><button class="sm" data-act="genAllDecoys">🎯 Générer les leurres de tout le programme</button></div>
+      <div class="muted" style="font-size:12px;margin-bottom:6px">Ordre utilisé : 1) les leurres du morceau (automatiques ou écrits dans ✎), 2) ta liste ci-dessous, 3) la liste intégrée de ~140 tubes. Jamais un titre de ton programme. Liste de secours, une par ligne : Titre - Artiste.</div>
       <textarea data-settext="decoys" rows="4" style="font-size:12px" placeholder="Ex. pour une manche années 80 :&#10;Voyage voyage - Desireless&#10;Joe le taxi - Vanessa Paradis">${esc(s.decoys || '')}</textarea>
       <div class="setrow"><span class="grow">Points blind test</span><input type="number" min="0" data-set="btPts" value="${s.btPts}"></div>
       <div class="setrow"><span class="grow">🎵 Blind test : 1 pt pour le titre + 1 pt pour l'artiste (nouveaux morceaux)</span><input type="checkbox" data-set="btSplit" ${s.btSplit ? 'checked' : ''}></div>
@@ -4488,6 +4560,12 @@ Réponse : Thomas, à Venise
     stayAnswer: () => { clearTimeout(boardT); toast('Le classement ne s\'affichera pas pour cette question'); },
     part: d => btScore([d.p]),
     splitAll: d => { const v = d.v === '1'; let n = 0; S.bank.forEach(q => { if (q.type === 'bt') { q.split = v; q.ptsT = q.ptsT ?? 1; q.ptsA = q.ptsA ?? 1; n++; } }); save(); renderAll(); toast(plural(n, 'blind test') + (v ? ' en titre + artiste' : ' en point unique')); },
+    endRoundNow: () => {
+      const r = roundView(); if (!r) return;
+      const left = r.nq - r.qn + (['ready', 'round_intro'].includes(G.phase) ? 1 : 0);
+      if (!confirm(`Terminer la manche maintenant ?${left > 0 ? ` (${plural(left, 'question')} non jouée${left > 1 ? 's' : ''})` : ''}`)) return;
+      endRound();
+    },
     stopGame: () => { if (!confirm('Arrêter la partie maintenant et lancer les résultats (récap des manches, Top 5, classement) ?')) return; startFinale(true); },
     finNext: () => finGo(1), finPrev: () => finGo(-1),
     finTo: d => { if (!G.fin) return; const i = +d.i; if (i === G.fin.i) return; G.fin.i = i - 1; finGo(1); },
@@ -4501,6 +4579,14 @@ Réponse : Thomas, à Venise
     evLogoDel: () => { S.event.logo = null; save(); renderAll(); openEventSetup(); },
     evAutoRules: () => { const ta = $('#ev-rules'); if (ta) { ta.value = autoRules().map(([i, t]) => i + ' ' + t).join('\n'); S.event.rules = ta.value; save(); } },
     evPreview: () => { closeModal(); G.screen = 'lobby'; renderAll(); toast('Écran d\'accueil affiché sur l\'écran public'); },
+    regenDecoys: async () => {
+      if (!ED) return; const t = $('#f-title').value.trim(), a = $('#f-artist').value.trim();
+      if (!t) { toast('Renseigne d\'abord le titre et l\'artiste'); return; }
+      toast('🎯 Recherche d\'artistes similaires…');
+      try { const d = await genDecoys({ id: ED.q.id, title: t, artist: a }); $('#f-decoys').value = d.join('\n'); toast(plural(d.length, 'leurre') + ' trouvé(s)'); }
+      catch (e) { toast('Rien trouvé (connexion ou morceau inconnu) — écris-les à la main'); }
+    },
+    genAllDecoys: () => { const n = S.bank.filter(q => q.type === 'bt' && q.title && !(q.decoys && q.decoys.length)).length; if (!n) { if (confirm('Tous les blind tests ont déjà des leurres. Les régénérer tous ?')) autoDecoys(S.bank, true); return; } autoDecoys(S.bank); },
     newBT: () => openEditor('bt'), newQCM: () => openEditor('qcm'), newRound: () => openEditor('round'), newOpen: () => openEditor('open'),
     spSearch: () => { const t = [$('#f-title') && $('#f-title').value, $('#f-artist') && $('#f-artist').value].filter(Boolean).join(' '); window.open('https://open.spotify.com/search/' + encodeURIComponent(t), '_blank', 'noopener'); },
     showRound: d => { G.rid = d.r; G.screen = 'roundScores'; renderAll(); }, bulk: () => openImport(), impFile: () => $('#impIn').click(), impParse: () => doParse($('#imp-txt').value), impBack: () => openImport(IMP && IMP.text), impGo: importGo, impTemplate: downloadTemplate,
@@ -4609,7 +4695,7 @@ Réponse : Thomas, à Venise
           <span class="qa"><button data-act="edit" data-i="${i}" title="Renommer">✎</button><button data-act="del" data-i="${i}" title="Supprimer la manche (garde les questions)">✕</button></span></div>`;
       }
       const lbl = q.type === 'bt' ? (q.title ? btLabel(q) : '(titre à compléter)') : (q.text || '(question vide)');
-      const wn = q.type === 'bt' && !q.uri ? '<span class="wn" title="Pas de lien Spotify : tu joueras le morceau depuis ton logiciel DJ">⚠</span>' : '';
+      const wn = (q.type === 'bt' && !q.uri ? '<span class="wn" title="Pas de lien Spotify : tu joueras le morceau depuis ton logiciel DJ">⚠</span>' : '') + (q.type === 'bt' && q.decoys && q.decoys.length ? `<span title="${plural(q.decoys.length, 'leurre')} similaire(s)" style="font-size:11px;opacity:.7">🎯</span>` : '');
       return `<div class="qi ${i === G.idx ? 'on' : ''} ${G.played[q.id] && i !== G.idx ? 'done' : ''} ${SEL.has(q.id) ? 'sel' : ''}" draggable="true" data-id="${q.id}" data-act="sel" data-i="${i}">
         ${cb(q)}<span class="n">${num[i] || i + 1}</span><span class="badge ${q.type}">${({ bt: '♪ BT', qcm: 'QCM', open: '? Q' })[q.type]}</span>
         <span class="lbl">${esc(lbl)}</span>${wn}
