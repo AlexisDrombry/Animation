@@ -2631,6 +2631,16 @@ button.sm.bad{background:var(--bad);border-color:var(--bad);color:#fff}
 .e-rules{list-style:none;padding:0;margin:2vh 0 0;display:grid;grid-template-columns:1fr 1fr;gap:1vh 1.2vw;width:88vw;text-align:left}
 .e-rules li{display:flex;gap:1.2vw;align-items:center;font-size:1.45vw;line-height:1.25;padding:.9vh 1.2vw;border-radius:1.4vh;background:rgba(20,16,8,.6);border:1px solid rgba(201,164,92,.22);animation:rowin .5s both}
 .e-rules li .ic{font-size:2.6vw;line-height:1;width:3.4vw;text-align:center;flex:none}
+.e-themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(24vw,1fr));gap:2vh 2vw;width:88vw;margin-top:3vh}
+.e-theme{position:relative;overflow:hidden;border-radius:2vh;padding:3vh 2vw;background:#15151a;border:2px solid #2b2b33;text-align:left;transition:opacity .6s,transform .6s,box-shadow .6s,border-color .4s}
+.e-theme .nm{font-size:2.8vw;font-weight:800;position:relative;z-index:1}
+.e-theme .ct{font-size:2vw;color:var(--gold2);font-weight:800;position:relative;z-index:1;margin-top:1vh}
+.e-theme .who{display:flex;gap:.4vw;flex-wrap:wrap;margin-top:1vh;position:relative;z-index:1}
+.e-theme .who .av{width:3.8vh;height:3.8vh;font-size:2.2vh}
+.e-theme .fill{position:absolute;left:0;bottom:0;top:0;background:linear-gradient(90deg,rgba(201,164,92,.28),rgba(201,164,92,.08));transition:width .6s}
+.e-theme.lead{border-color:var(--gold)}
+.e-theme.win{border-color:var(--gold2);box-shadow:0 0 6vh rgba(201,164,92,.5);transform:scale(1.04)}
+.e-theme.lose{opacity:.25}
 .e-hint{position:fixed;bottom:1vh;right:1vw;font-size:12px;color:#444;z-index:2}
 
 /* ============ JOUEUR ============ */
@@ -2717,6 +2727,9 @@ button.sm.bad{background:var(--bad);border-color:var(--bad);color:#fff}
 .j-rules{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px;width:100%;max-width:460px;text-align:left}
 .j-rules li{display:flex;gap:10px;font-size:15px;line-height:1.4;padding:10px 12px;border-radius:12px;background:#141417;border:1px solid var(--line);animation:lrin .45s both}
 .j-rules li .ic{font-size:20px;flex:none;width:26px;text-align:center}
+.j-theme{display:flex;justify-content:space-between;align-items:center;width:100%;padding:18px 16px;border-radius:16px;font-size:18px;font-weight:700;text-align:left;white-space:normal;background:#18181c;border:1px solid var(--gold3);color:var(--text)}
+.j-theme.on{background:linear-gradient(180deg,#dcbb74,#b08a43);color:#160f04;border-color:#dcbb74}
+.j-theme .c{font-size:13px;opacity:.8;font-weight:600}
 .res-good{color:#8fe0aa}.res-bad{color:#f0a59d}
 </style>
 </head>
@@ -2762,6 +2775,7 @@ button.sm.bad{background:var(--bad);border-color:var(--bad);color:#fff}
         <button class="sm" data-act="newQCM">+ QCM</button>
         <button class="sm" data-act="newOpen">+ Question</button>
         <button class="sm" data-act="newRound">+ Manche</button>
+        <button class="sm" data-act="voteSetup" id="voteBtn">🗳️ Vote des thèmes</button>
         <button class="sm gold" data-act="bulk">📄 Importer (PDF, Word, texte)</button>
       </div>
       <div id="selbar" class="selbar hidden"></div>
@@ -2841,7 +2855,6 @@ const MODE = (P.get('mode') === 'ecran' || P.get('ecran')) ? 'ecran' : (P.get('c
 document.body.dataset.mode = MODE;
 
 const JOKERS = {
-  appel:  { icon: '📞', name: 'Appel à un ami', desc: 'Proposé quand vous vous trompez au quiz : une 2ᵉ réponse avec l\'aide d\'un ami', qcm: true, open: true, reactive: true },
   retry:  { icon: '🔁', name: 'Seconde chance', desc: 'Proposé quand vous vous trompez au blind test : retentez votre chance (1 seule fois par partie)', bt: true, reactive: true, once: true },
   choix4: { icon: '🔢', name: '4 propositions', desc: '4 réponses possibles s\'affichent sur votre téléphone', bt: true, qcm: false },
   choix2: { icon: '✌️', name: '2 propositions', desc: 'Seulement 2 réponses possibles (50/50)', bt: true, qcm: true },
@@ -3083,13 +3096,14 @@ function initRegie() {
   const DEF = {
     btPts: 1, btSplit: false, answerTime: 15, autoFail: false, fastX2: true, decoys: '', offerTime: 10, qcmPts: 1, qcmDur: 20, sfx: true, vol: 80,
     liveRank: true, autoBoard: true, boardDelay: 5, jokers: true, jokerTime: 20, jokerStock: 1, consolation: true,
-    jk: { appel: true, retry: true, choix4: true, choix2: true, vol: true, bonus: true, bloque: true },
+    jk: { retry: true, choix4: true, choix2: true, vol: true, bonus: true, bloque: true },
     sounds: { buzz: 'b:buzz', good: 'b:good', bad: 'b:bad', start: 'b:start', end: 'b:end', joker: 'b:joker', jokerPhase: 'b:suspense', reveal: 'none', roundEnd: 'b:fanfare', final: 'b:applause', board: 'none', leader: 'b:joker', finRoll: 'b:drum', finWin: 'b:fanfare', finCrowd: 'b:applause' }
   };
   let S = null;
   try { S = JSON.parse(ls(KEY)); } catch (e) {}
   S = Object.assign({ bank: [], teams: {}, code: null }, S || {});
   S.settings = Object.assign({}, DEF, S.settings || {});
+  S.vote = Object.assign({ on: false, rounds: 3, offered: [], perVote: 0, time: 20 }, S.vote || {});
   S.event = Object.assign({ kind: 'pro', title: '', company: '', logo: null, occasion: '', rules: '', showRules: true }, S.event || {});
   S.settings.jk = Object.assign({}, DEF.jk, S.settings.jk || {});
   S.settings.sounds = Object.assign({}, DEF.sounds, S.settings.sounds || {});
@@ -3099,7 +3113,7 @@ function initRegie() {
   if (!S.code) S.code = newCode();
   const save = () => ls(KEY, JSON.stringify(S));
 
-  const G = { screen: 'lobby', phase: 'idle', idx: -1, played: {}, rid: null, prevRanks: {} };
+  const G = { screen: 'lobby', phase: 'idle', idx: -1, played: {}, rid: null, prevRanks: {}, vplayed: [], vote: null };
   const conns = new Map();
   const cur = () => { const it = S.bank[G.idx]; return it && it.type !== 'round' ? it : null; };
   const isQ = it => it && it.type !== 'round';
@@ -3184,7 +3198,7 @@ function initRegie() {
       for (const [k, v] of conns) if (v.tid === tid && k !== conn.connectionId) { try { v.conn.close(); } catch (e) {} conns.delete(k); }
       c.tid = tid;
       if (!S.teams[tid]) { S.teams[tid] = { name, score: 0, phone: true, at: Date.now(), jokers: freshJokers(), av: randAv() }; toast('Nouvelle équipe : ' + name); }
-      else S.teams[tid].name = name;
+      else { if (S.teams[tid].name !== name) toast(`${S.teams[tid].name} s'appelle maintenant ${name}`); S.teams[tid].name = name; }
       if (d.av) setAvatar(tid, d.av);
       renderAll(); checkAllPicked(); return;
     }
@@ -3196,6 +3210,7 @@ function initRegie() {
     else if (d.t === 'btpick') onBtPick(tid, d.i);
     else if (d.t === 'avatar') { setAvatar(tid, d.av); renderAll(); }
     else if (d.t === 'offer') onOffer(tid, !!d.yes);
+    else if (d.t === 'vote') onVote(tid, String(d.r || ''));
   }
 
   /* ---------- Spotify ---------- */
@@ -3459,7 +3474,7 @@ function initRegie() {
       if (!p || p.j === 'none' || !S.teams[tid] || !canUse(tid, p.j, q)) continue;
       if (JOKERS[p.j].target && (!S.teams[p.target] || p.target === tid)) continue;
       const T = S.teams[tid]; T.jokers[p.j]--; G.active[tid] = { j: p.j, target: p.target }; anyJ = true;
-      if (p.j === 'vol') { if (S.teams[p.target].score > 0) addPts(p.target, -1); G.feed.push(`🗡️ ${T.name} retire 1 point à ${tname(p.target)}`); }
+      if (p.j === 'vol') { addPts(p.target, -1); G.feed.push(`🗡️ ${T.name} retire 1 point à ${tname(p.target)}`); }
       else if (p.j === 'bloque') { if (!G.blocked.includes(p.target)) G.blocked.push(p.target); G.feed.push(`⛔ ${T.name} bloque ${tname(p.target)}`); }
       else G.feed.push(`${JOKERS[p.j].icon} ${T.name} : ${JOKERS[p.j].name}`);
     }
@@ -3532,8 +3547,8 @@ function initRegie() {
     if (G.phase !== 'bt_buzzed' || !G.buzz) return;
     const tid = G.buzz;
     clearInterval(aTimer);
-    const rk = cur().type === 'bt' ? 'retry' : 'appel';
-    if (canReact(tid, rk, cur())) { sfx('bad'); G.phase = 'bt_offer'; offerReact(tid, rk); renderAll(); return; }
+    const rk = 'retry';
+    if (cur().type === 'bt' && canReact(tid, rk, cur())) { sfx('bad'); G.phase = 'bt_offer'; offerReact(tid, rk); renderAll(); return; }
     G.locked.push(tid); consol(tid); G.buzz = null; G.appelNow = false; G.phase = 'bt_play'; sfx('bad'); spResume(); renderAll();
   }
   function reveal() {
@@ -3626,7 +3641,6 @@ function initRegie() {
     const a = G.answers[tid];
     if (!a) {
       G.answers[tid] = { choice, choice2: null, t: Date.now() - G.startedAt, t2: null };
-      if (choice !== cur().correct && canReact(tid, 'appel', cur())) offerReact(tid, 'appel');
     }
     else if (G.second[tid] && a.choice2 == null && choice !== a.choice) { a.choice2 = choice; a.t2 = Date.now() - G.startedAt; }
     else return;
@@ -3637,16 +3651,81 @@ function initRegie() {
   const endsRound = () => { const n = S.bank[G.idx + 1]; return isQ(S.bank[G.idx]) && hasRounds() && (!n || n.type === 'round'); };
   function next() {
     if (G.phase === 'finale') { finGo(1); return; }
-    if (G.phase === 'rules') { selectQ(0); return; }
+    if (G.phase === 'rules') { startFirst(); return; }
+    if (G.phase === 'vote') { closeVote(); return; }
+    if (G.phase === 'vote_result') { playVoted(); return; }
+    if (G.phase === 'round_end' && voteOn() && G.vplayed.length) { startVote(); return; }
+    if (voteOn() && G.vplayed.length && G.phase !== 'round_end' && endsRound()) { endRound(); return; }
     if (['bt_play', 'bt_buzzed', 'bt_offer', 'jokers', 'qcm_ask'].includes(G.phase) && !confirm('Passer cette question en cours ?')) return;
     if (G.phase !== 'round_end' && G.phase !== 'final' && endsRound()) { endRound(); return; }
     if (G.idx + 1 < S.bank.length) selectQ(G.idx + 1);
     else if (G.phase !== 'final' && G.phase !== 'finale') startFinale(false);
   }
+  /* ---------- Vote des thèmes ---------- */
+  let vTimer = null;
+  const voteOn = () => !!(S.vote.on && hasRounds());
+  const themeRounds = () => roundsInfo().filter(r => r.idx >= 0 && r.qs.length && (!S.vote.offered.length || S.vote.offered.includes(r.id)));
+  function startFirst() { G.vplayed = []; if (voteOn()) startVote(); else selectQ(0); }
+  function startVote() {
+    clearInterval(vTimer); resetRound(); spPause();
+    let cands = themeRounds().filter(r => !G.vplayed.includes(r.id));
+    if (G.vplayed.length >= Math.max(1, S.vote.rounds) || !cands.length) { startFinale(false); return; }
+    cands = shuffle(cands); if (S.vote.perVote > 1) cands = cands.slice(0, S.vote.perVote);
+    if (cands.length === 1) { G.vote = { cands: [cands[0].id], votes: {}, ends: 0, winner: cands[0].id, tie: false, auto: true }; G.phase = 'vote_result'; G.idx = -1; G.rid = null; G.screen = null; renderAll(); return; }
+    G.vote = { cands: cands.map(r => r.id), votes: {}, ends: Date.now() + Math.max(5, S.vote.time || 20) * 1000, winner: null, tie: false };
+    G.phase = 'vote'; G.idx = -1; G.rid = null; G.screen = null; sfx('jokerPhase');
+    vTimer = setInterval(() => { if (G.phase !== 'vote') { clearInterval(vTimer); return; } if (Date.now() >= G.vote.ends) closeVote(); else { const el = $('#liveTimer'); if (el) el.textContent = Math.ceil((G.vote.ends - Date.now()) / 1000) + 's'; } }, 250);
+    renderAll();
+  }
+  function onVote(tid, rid) {
+    if (G.phase !== 'vote' || !G.vote || !G.vote.cands.includes(rid) || !S.teams[tid]) return;
+    G.vote.votes[tid] = rid; renderAll();
+    const on = connectedTids();
+    if (on.size && [...on].every(t => !S.teams[t] || G.vote.votes[t])) setTimeout(() => { if (G.phase === 'vote') closeVote(); }, 1200);
+  }
+  const voteCounts = () => { const c = {}; (G.vote ? G.vote.cands : []).forEach(r => c[r] = 0); if (G.vote) Object.values(G.vote.votes).forEach(r => { if (r in c) c[r]++; }); return c; };
+  function closeVote(force) {
+    clearInterval(vTimer); if (!G.vote) return;
+    if (force) { G.vote.winner = force; G.vote.tie = false; G.vote.forced = true; }
+    else { const c = voteCounts(); const max = Math.max(...Object.values(c)); const top = Object.keys(c).filter(r => c[r] === max); G.vote.tie = top.length > 1; G.vote.winner = top[Math.floor(Math.random() * top.length)]; }
+    G.phase = 'vote_result'; sfx('roundEnd'); renderAll();
+  }
+  function playVoted() {
+    const r = roundsInfo().find(x => x.id === G.vote.winner); if (!r) { startVote(); return; }
+    G.vplayed.push(r.id); selectQ(r.idx);
+  }
+  function voteView() {
+    if (!G.vote) return null; const c = voteCounts(); const rs = roundsInfo();
+    return { phase: G.phase, ends: G.vote.ends, dur: Math.max(5, S.vote.time || 20), winner: G.vote.winner, tie: G.vote.tie, forced: !!G.vote.forced, auto: !!G.vote.auto,
+      num: G.vplayed.length + 1, total: Math.min(Math.max(1, S.vote.rounds), themeRounds().length), nVoted: Object.keys(G.vote.votes).length,
+      cands: G.vote.cands.map(id => { const r = rs.find(x => x.id === id); return { id, name: r ? (r.name || r.label) : '?', nq: r ? r.qs.length : 0, n: c[id] || 0, avs: Object.entries(G.vote.votes).filter(([, v]) => v === id).map(([t]) => S.teams[t] && S.teams[t].av).filter(Boolean) }; }) };
+  }
+  function openVoteSetup() {
+    const rs = roundsInfo().filter(r => r.idx >= 0); const V = S.vote;
+    modal(`<h3>🗳️ Partie au vote des thèmes</h3>
+      <div class="muted" style="font-size:13px;line-height:1.5">Chaque <b>manche</b> de ton programme est un <b>thème</b> (ex. « Années 80 », « Rap FR », « Dessins animés »). Crée-les à l'avance avec <b>+ Manche</b> ou l'import. Au début de la partie puis après chaque manche, les équipes votent sur leur téléphone : le thème le plus choisi est joué, et un thème déjà joué n'est plus proposé.</div>
+      <label class="row" style="gap:8px;margin-top:14px;font-size:15px"><input type="checkbox" id="vo-on" ${V.on ? 'checked' : ''}> <b>Activer le vote des thèmes</b></label>
+      <div class="setrow"><span class="grow">Nombre de manches à jouer</span><input type="number" id="vo-rounds" min="1" max="${Math.max(1, rs.length)}" value="${Math.min(V.rounds, Math.max(1, rs.length))}"></div>
+      <div class="setrow"><span class="grow">Thèmes proposés à chaque vote</span><select id="vo-per" style="width:auto"><option value="0" ${!V.perVote ? 'selected' : ''}>Tous ceux qui restent</option>${[2, 3, 4, 5].map(n => `<option value="${n}" ${V.perVote === n ? 'selected' : ''}>${n} tirés au sort</option>`).join('')}</select></div>
+      <div class="setrow"><span class="grow">Temps de vote (secondes)</span><input type="number" id="vo-time" min="5" max="120" value="${V.time}"></div>
+      <label class="f">Thèmes à proposer aux joueurs</label>
+      ${rs.length ? rs.map(r => `<label class="setrow" style="cursor:pointer"><input type="checkbox" data-vo="${r.id}" ${!V.offered.length || V.offered.includes(r.id) ? 'checked' : ''} ${r.qs.length ? '' : 'disabled'}><span class="grow"><b>${esc(r.name || r.label)}</b> <span class="muted" style="font-size:12px">· ${plural(r.qs.length, 'question')}</span></span></label>`).join('') : '<div class="empty" style="padding:14px">Aucune manche : crée d\'abord tes thèmes avec « + Manche » ou l\'import.</div>'}
+      <div class="mact"><button class="gold" data-act="voteSave">Enregistrer</button></div>`, 'vote');
+  }
+  function voteSave() {
+    S.vote.on = $('#vo-on').checked; S.vote.rounds = Math.max(1, parseInt($('#vo-rounds').value) || 1);
+    S.vote.perVote = parseInt($('#vo-per').value) || 0; S.vote.time = Math.max(5, parseInt($('#vo-time').value) || 20);
+    const all = [...document.querySelectorAll('[data-vo]')]; const sel = all.filter(x => x.checked && !x.disabled).map(x => x.dataset.vo);
+    S.vote.offered = sel.length === all.filter(x => !x.disabled).length ? [] : sel;
+    if (S.vote.on && !sel.length) { toast('Coche au moins un thème'); return; }
+    if (S.vote.on && S.vote.rounds > sel.length) S.vote.rounds = sel.length;
+    closeModal(); save(); renderAll(); toast(S.vote.on ? `Vote activé : ${plural(S.vote.rounds, 'manche')} parmi ${plural(sel.length, 'thème')}` : 'Vote des thèmes désactivé');
+  }
   let finT = null;
   function finSteps() {
     const steps = [{ k: 'intro' }];
-    if (hasRounds()) roundsInfo().forEach(r => { if (r.qs.some(i => G.played[S.bank[i].id])) steps.push({ k: 'round', rid: r.id }); });
+    if (voteOn() && G.vplayed.length) G.vplayed.forEach(rid => steps.push({ k: 'round', rid }));
+    else if (hasRounds()) roundsInfo().forEach(r => { if (r.qs.some(i => G.played[S.bank[i].id])) steps.push({ k: 'round', rid: r.id }); });
     const n = Math.min(5, Object.keys(S.teams).length);
     if (n) { steps.push({ k: 'top5intro', n }); for (let k = n; k >= 1; k--) steps.push({ k: 'rank', n: k }); }
     steps.push({ k: 'general' });
@@ -3678,7 +3757,8 @@ function initRegie() {
     const v = { kind: st.k, step: F.i, total: F.steps.length, early: F.early, N, stepId: F.i + ':' + (F.revealAt || 0), revealIn: F.revealAt ? Math.max(0, F.revealAt - Date.now()) : 0, nRounds: roundsInfo().length };
     if (st.k === 'round') {
       const r = roundsInfo().find(x => x.id === st.rid);
-      if (r) { v.num = r.num; v.name = r.name; v.played = r.qs.filter(i => G.played[S.bank[i].id]).length; v.top = Object.values(S.teams).map(t => ({ name: t.name, av: t.av, pts: rpts(t, r.id) })).sort((a, b) => b.pts - a.pts).slice(0, 3); }
+      const vn = voteOn() ? G.vplayed.indexOf(r ? r.id : '') + 1 : 0; if (vn) v.nRounds = G.vplayed.length;
+      if (r) { v.num = vn || r.num; v.name = r.name; v.played = r.qs.filter(i => G.played[S.bank[i].id]).length; v.top = Object.values(S.teams).map(t => ({ name: t.name, av: t.av, pts: rpts(t, r.id) })).sort((a, b) => b.pts - a.pts).slice(0, 3); }
     }
     if (st.k === 'top5intro') v.n = st.n;
     if (st.k === 'rank') {
@@ -3688,7 +3768,7 @@ function initRegie() {
     }
     return v;
   }
-  const finLabel = st => st.k === 'intro' ? 'Introduction' : st.k === 'round' ? (r => r ? 'Récap · ' + r.label : 'Récap')(roundsInfo().find(x => x.id === st.rid)) : st.k === 'top5intro' ? `Annonce du Top ${st.n}` : st.k === 'rank' ? `${st.n === 1 ? '1ʳᵉ' : st.n + 'ᵉ'} place — ${(teamsSorted()[st.n - 1] || {}).name || '?'}` : 'Classement général';
+  const finLabel = st => st.k === 'intro' ? 'Introduction' : st.k === 'round' ? (r => r ? 'Récap · ' + (voteOn() && G.vplayed.includes(r.id) ? 'Manche ' + (G.vplayed.indexOf(r.id) + 1) + (r.name ? ' · ' + r.name : '') : r.label) : 'Récap')(roundsInfo().find(x => x.id === st.rid)) : st.k === 'top5intro' ? `Annonce du Top ${st.n}` : st.k === 'rank' ? `${st.n === 1 ? '1ʳᵉ' : st.n + 'ᵉ'} place — ${(teamsSorted()[st.n - 1] || {}).name || '?'}` : 'Classement général';
   function endRound() { resetRound(); spPause(); G.phase = 'round_end'; G.screen = 'roundScores'; sfx('roundEnd'); renderAll(); }
   function finalScores() { resetRound(); spPause(); G.phase = 'final'; G.screen = 'final'; sfx('final'); renderAll(); }
   function autoRules() {
@@ -3700,7 +3780,7 @@ function initRegie() {
     if (st.jokers) {
       const pre = JK.filter(k => st.jk[k] && !isReactive(k)).map(k => JOKERS[k].icon + ' ' + JOKERS[k].name);
       if (pre.length) L.push(['🃏', `Jokers : avant chaque question, vous pouvez en jouer un (${pre.join(', ')}).`]);
-      const re = []; if (st.jk.retry && types.has('bt')) re.push('🔁 Seconde chance au blind test (1 fois par partie)'); if (st.jk.appel && (types.has('qcm') || types.has('open'))) re.push('📞 Appel à un ami au quiz');
+      const re = []; if (st.jk.retry && types.has('bt')) re.push('🔁 Seconde chance au blind test (1 fois par partie)');
       if (re.length) L.push(['🛟', `En cas de mauvaise réponse, votre téléphone vous propose : ${re.join(' et ')}.`]);
     }
     L.push(['🏆', hasRounds() ? 'La partie se joue en plusieurs manches. Classement après chaque question, et grand final avec le Top 5 !' : 'Classement après chaque question, et grand final avec le Top 5 !']);
@@ -3715,7 +3795,7 @@ function initRegie() {
   const OCCASIONS = [['mariage', '💍', 'Mariage'], ['anniv', '🎂', 'Anniversaire'], ['bapteme', '👶', 'Baptême / naissance'], ['famille', '👨‍👩‍👧', 'Fête de famille'], ['amis', '🎉', 'Soirée entre amis'], ['diplome', '🎓', 'Diplôme / départ'], ['noel', '🎄', 'Fêtes de fin d\'année'], ['autre', '✨', 'Autre']];
   const eventView = () => { const o = OCCASIONS.find(x => x[0] === S.event.occasion); return { kind: S.event.kind === 'perso' ? 'perso' : 'pro', title: S.event.title || '', company: S.event.company || '', logo: S.event.logo || null, occ: S.event.kind === 'perso' && o ? { i: o[1], n: o[2] } : null }; };
   function primary() {
-    if (G.phase === 'rules') { selectQ(0); return; }
+    if (['rules', 'vote', 'vote_result'].includes(G.phase)) { next(); return; }
     if (G.phase === 'finale') finGo(1);
     else if (G.phase === 'round_intro' || G.phase === 'round_end') next();
     else if (G.phase === 'ready') start();
@@ -3733,14 +3813,15 @@ function initRegie() {
     const rs = roundsInfo(); if (!rs.length || G.idx < 0) return null;
     const cr = rs.find(r => r.id === G.rid);
     return {
-      rounds: hasRounds() ? rs.map(r => ({ num: r.num, name: r.name, cur: r.id === G.rid, done: r.qs.length > 0 && r.qs.every(i => G.played[S.bank[i].id]) })) : [],
+      rounds: hasRounds() && !voteOn() ? rs.map(r => ({ num: r.num, name: r.name, cur: r.id === G.rid, done: r.qs.length > 0 && r.qs.every(i => G.played[S.bank[i].id]) })) : [],
       dots: cr ? cr.qs.map(i => (i === G.idx ? 2 : G.played[S.bank[i].id] ? 1 : 0)) : []
     };
   }
   function roundView() {
     const r = G.rid ? roundsInfo().find(x => x.id === G.rid) : null; if (!r) return null;
     const pos = r.qs.indexOf(G.idx);
-    return { num: r.num, label: r.label, name: r.name, nq: r.qs.length, qn: pos + 1, total: roundsInfo().length,
+    const vn = voteOn() && G.vplayed.includes(r.id) ? G.vplayed.indexOf(r.id) + 1 : 0;
+    return { num: vn || r.num, label: vn ? 'Manche ' + vn + (r.name ? ' · ' + r.name : '') : r.label, name: r.name, nq: r.qs.length, qn: pos + 1, total: vn ? Math.min(Math.max(1, S.vote.rounds), themeRounds().length) : roundsInfo().length,
       teams: Object.entries(S.teams).map(([id, t]) => ({ name: t.name, av: t.av, rpts: rpts(t, r.id), score: t.score })).sort((a, b) => b.rpts - a.rpts || b.score - a.score) };
   }
   function teamsWithMoves(gains = {}) {
@@ -3765,6 +3846,7 @@ function initRegie() {
       winners: Object.entries(gains).map(([t, p]) => ({ name: tname(t), av: S.teams[t] && S.teams[t].av, pts: p })),
       teams: teamsWithMoves(gains),
       board: G.screen === 'board' ? boardView() : null,
+      vote: ['vote', 'vote_result'].includes(G.phase) ? voteView() : null,
       fin: G.phase === 'finale' && G.fin ? finView() : null,
       round: roundView(), multi: hasRounds(), liveRank: S.settings.liveRank !== false,
       joinUrl: joinUrlFor(S.code), code: S.code, event: eventView(), rules: G.phase === 'rules' ? rulesList() : null
@@ -3782,6 +3864,7 @@ function initRegie() {
     if (G.blocked.includes(tid)) { v.blocked = true; const by = Object.entries(G.active).find(([, a]) => a.j === 'bloque' && a.target === tid); v.blockedBy = by ? tname(by[0]) : ''; }
     const stole = Object.entries(G.active).filter(([, a]) => a.j === 'vol' && a.target === tid).map(([x]) => tname(x)); if (stole.length) v.stolenBy = stole;
     if (G.consol[tid]) v.consol = G.consol[tid];
+    if (['vote', 'vote_result'].includes(ph) && G.vote) { v.vote = voteView(); v.myVote = G.vote.votes[tid] || null; v.voteRem = Math.max(0, G.vote.ends - Date.now()); }
     const finStep = ph === 'finale' && G.fin ? G.fin.steps[G.fin.i] : null;
     if (!['jokers', 'bt_play', 'bt_buzzed', 'bt_offer', 'qcm_ask', 'qcm_closed'].includes(ph) && (!finStep || finStep.k === 'general') && Object.keys(S.teams).length) v.lb = lbView(tid);
     if (finStep) { v.fin = { kind: finStep.k, n: finStep.n || 0, N: Math.min(5, Object.keys(S.teams).length), revealed: !G.fin.revealAt || G.fin.revealAt <= Date.now() }; v.myPos = teamsSorted().findIndex(x => x.id === tid) + 1; }
@@ -3834,7 +3917,8 @@ function initRegie() {
   function renderAll() { normalizeBank(); save(); renderTop(); renderBank(); renderLive(); renderTeams(); postDisplay(); sendPlayers(); }
 
   function renderTop() {
-    const inGame = (G.idx >= 0 || G.phase === 'rules') && G.phase !== 'finale';
+    { const vb = $('#voteBtn'); if (vb) { vb.classList.toggle('on', voteOn()); vb.textContent = voteOn() ? `🗳️ Vote : ${plural(Math.min(S.vote.rounds, themeRounds().length), 'manche')}` : '🗳️ Vote des thèmes'; } }
+    const inGame = (G.idx >= 0 || ['rules', 'vote', 'vote_result'].includes(G.phase)) && G.phase !== 'finale';
     $('#stopBtn').classList.toggle('hidden', !inGame); $('#startBtn').classList.toggle('hidden', inGame || G.phase === 'finale');
     $('#codeTxt').textContent = S.code;
     $('#nconn').textContent = connectedTids().size;
@@ -3860,6 +3944,15 @@ function initRegie() {
   function renderLive() {
     const q = cur(); const el = $('#live');
     const nextIt = S.bank[G.idx + 1];
+    if (['vote', 'vote_result'].includes(G.phase) && G.vote) {
+      const V = voteView(); const res = G.phase === 'vote_result';
+      el.innerHTML = `<div class="meta">Vote des thèmes · manche ${V.num}/${V.total}</div><h1 class="serif" style="font-size:38px;color:var(--gold2)">${res ? '🎯 Thème choisi : ' + esc((V.cands.find(c => c.id === V.winner) || {}).name || '') : '🗳️ Les équipes votent…'}</h1>
+        ${res ? '' : `<div class="row" style="gap:24px"><div class="timer" id="liveTimer">${Math.max(0, Math.ceil((V.ends - Date.now()) / 1000))}s</div><div class="muted">${V.nVoted}/${Object.keys(S.teams).length} équipes ont voté. Le vote se ferme seul quand tout le monde a voté.</div></div>`}
+        <div class="jlist">${V.cands.map(c => `<div class="jrow" style="${c.id === V.winner ? 'border-color:var(--gold)' : ''}"><b>${esc(c.name)}</b><span class="muted" style="font-size:12px">${plural(c.nq, 'question')}</span><span class="gold-t" style="font-weight:800;min-width:60px;text-align:right">${plural(c.n, 'vote')}</span>${res ? '' : `<button class="sm ghost" data-act="voteForce" data-r="${c.id}" title="Choisir ce thème sans attendre">Choisir</button>`}</div>`).join('')}</div>
+        <div class="ctrl">${res ? `<button class="gold" data-act="next">▶ Jouer ce thème</button><button class="ghost" data-act="voteAgain">Revoter</button>` : `<button class="gold" data-act="next">Clore le vote</button>`}</div>
+        <div class="kbd"><b>Espace</b> ${res ? 'jouer le thème' : 'clore le vote'}${V.tie ? ' · Égalité départagée par tirage au sort' : ''}</div>`;
+      return;
+    }
     if (G.phase === 'rules') {
       el.innerHTML = `<div class="meta">Lancement de la partie</div><h1 class="serif" style="font-size:40px;color:var(--gold2)">📜 Les règles sont affichées</h1>
         <div class="muted">Sur l'écran public et sur tous les téléphones. Lis-les ou commente-les au micro, puis lance la première question.</div>
@@ -3877,17 +3970,19 @@ function initRegie() {
       return;
     }
     if (G.phase === 'round_intro') {
-      const r = roundsInfo().find(x => x.id === G.rid);
-      el.innerHTML = `<div class="meta">Manche ${r.num}/${roundsInfo().length}</div><h1 class="serif" style="font-size:44px;color:var(--gold2)">${esc(r.label)}</h1>
+      const r = roundsInfo().find(x => x.id === G.rid); const rv0 = roundView() || {};
+      el.innerHTML = `<div class="meta">Manche ${rv0.num || r.num}/${rv0.total || roundsInfo().length}</div><h1 class="serif" style="font-size:44px;color:var(--gold2)">${esc(rv0.label || r.label)}</h1>
         <div class="muted">${plural(r.qs.length, 'question')} dans cette manche. L'écran public affiche l'annonce de la manche.</div>
         <div class="ctrl">${r.qs.length ? `<button class="gold" data-act="next">▶ Première question</button>` : `<button class="gold" data-act="next">Manche suivante ▶</button>`}<button class="ghost" data-act="scr" data-s="scores">Afficher le classement général</button></div><div class="kbd"><b>Espace</b> continuer</div>`;
       return;
     }
     if (G.phase === 'round_end') {
       const r = roundsInfo().find(x => x.id === G.rid);
-      el.innerHTML = `<div class="meta">Fin de manche</div><h1 class="serif" style="font-size:40px;color:var(--gold2)">🏁 ${esc(r ? r.label : 'Manche terminée')}</h1>
+      const vMore = voteOn() && G.vplayed.length < Math.min(Math.max(1, S.vote.rounds), themeRounds().length);
+      const nextIt = voteOn() ? vMore : S.bank[G.idx + 1];
+      el.innerHTML = `<div class="meta">Fin de manche</div><h1 class="serif" style="font-size:40px;color:var(--gold2)">🏁 ${esc(r ? (roundView() || r).label : 'Manche terminée')}</h1>
         <div class="ctrl"><button class="${G.screen === 'roundScores' ? 'on' : ''}" data-act="scr" data-s="roundScores">Classement de la manche</button><button class="${G.screen === 'scores' ? 'on' : ''}" data-act="scr" data-s="scores">Classement général</button>
-        ${nextIt ? `<button class="gold" data-act="next">Manche suivante ▶</button>` : `<button class="gold" data-act="next">🏆 Résultats finaux</button>`}</div>
+        ${nextIt ? `<button class="gold" data-act="next">${voteOn() ? '🗳️ Voter pour le thème suivant' : 'Manche suivante ▶'}</button>` : `<button class="gold" data-act="next">🏆 Résultats finaux</button>`}</div>
         <div class="kbd"><b>Espace</b> ${nextIt ? 'manche suivante' : 'podium final'}</div>${r ? roundTable(r.id) : ''}`;
       return;
     }
@@ -3951,9 +4046,9 @@ function initRegie() {
           <div class="kbd">Tu peux répondre à leur place (équipe sans téléphone ou qui répond à voix haute).</div>`;
       }
       if (ph === 'bt_buzzed') {
-        const appelAvail = canReact(G.buzz, q.type === 'bt' ? 'retry' : 'appel', q);
+        const appelAvail = q.type === 'bt' && canReact(G.buzz, 'retry', q);
         h += `<div class="bigbuzz"><div class="muted">${G.appelNow ? `${JOKERS[G.appelNow].icon} ${esc(JOKERS[G.appelNow].name)} — 2ᵉ tentative` : 'A buzzé en premier'}</div><div class="who">${esc(tname(G.buzz))}</div><div class="timer" id="ansTimer" style="font-size:34px;${G.ansExpired ? 'color:#f0a59d' : ''}">${G.ansExpired ? 'Temps écoulé !' : Math.max(0, Math.ceil((G.ansEnds - Date.now()) / 1000)) + 's'}</div>${G.active[G.buzz] ? `<div class="gold-t" style="margin-top:6px">${JOKERS[G.active[G.buzz].j].icon} ${esc(JOKERS[G.active[G.buzz].j].name)}</div>` : ''}</div>
-          <div class="ctrl">${isSplit(q) ? (() => { const rem = remainingParts(); const bon = G.active[G.buzz] && G.active[G.buzz].j === 'bonus' ? 2 : 0; return (rem.length === 2 ? `<button class="ok" data-act="good">✓ Titre + artiste (+${partPts(q, 'title') + partPts(q, 'artist') + bon})</button><button class="ok" data-act="part" data-p="title" style="filter:saturate(.6)">✓ Titre seulement (+${partPts(q, 'title') + bon})</button><button class="ok" data-act="part" data-p="artist" style="filter:saturate(.6)">✓ Artiste seulement (+${partPts(q, 'artist') + bon})</button>` : `<button class="ok" data-act="good">✓ ${rem[0] === 'title' ? 'Titre' : 'Artiste'} trouvé (+${partPts(q, rem[0]) + bon})</button>`); })() : `<button class="ok" data-act="good">✓ Bonne réponse (+${q.pts + (G.active[G.buzz] && G.active[G.buzz].j === 'bonus' ? 2 : 0)})</button>`}<button class="bad" data-act="bad">${appelAvail ? `✗ Faux (joker ${q.type === 'bt' ? '🔁' : '📞'} proposé)` : '✗ Mauvaise – relancer'}</button><button class="ghost" data-act="reveal">Révéler sans points</button></div>
+          <div class="ctrl">${isSplit(q) ? (() => { const rem = remainingParts(); const bon = G.active[G.buzz] && G.active[G.buzz].j === 'bonus' ? 2 : 0; return (rem.length === 2 ? `<button class="ok" data-act="good">✓ Titre + artiste (+${partPts(q, 'title') + partPts(q, 'artist') + bon})</button><button class="ok" data-act="part" data-p="title" style="filter:saturate(.6)">✓ Titre seulement (+${partPts(q, 'title') + bon})</button><button class="ok" data-act="part" data-p="artist" style="filter:saturate(.6)">✓ Artiste seulement (+${partPts(q, 'artist') + bon})</button>` : `<button class="ok" data-act="good">✓ ${rem[0] === 'title' ? 'Titre' : 'Artiste'} trouvé (+${partPts(q, rem[0]) + bon})</button>`); })() : `<button class="ok" data-act="good">✓ Bonne réponse (+${q.pts + (G.active[G.buzz] && G.active[G.buzz].j === 'bonus' ? 2 : 0)})</button>`}<button class="bad" data-act="bad">${appelAvail ? '✗ Faux (joker 🔁 proposé)' : '✗ Mauvaise – relancer'}</button><button class="ghost" data-act="reveal">Révéler sans points</button></div>
           <div class="kbd"><b>B</b> ${isSplit(q) ? 'tout bon' : 'bonne'} ·${isSplit(q) && remainingParts().length === 2 ? ' <b>T</b> titre seul · <b>A</b> artiste seul ·' : ''} <b>F</b> faux · <b>R</b> révéler${isSplit(q) && remainingParts().length === 2 ? '<br>Titre ou artiste seul : l\'équipe marque, puis la main passe aux autres équipes pour la partie manquante.' : ''}</div>`;
       }
       if (ph === 'bt_reveal') {
@@ -3974,7 +4069,7 @@ function initRegie() {
           const okk = a.choice === q.correct || a.choice2 === q.correct;
           const cls = ph === 'qcm_reveal' ? (okk ? 'good' : 'bad') : '';
           const g = ph === 'qcm_reveal' && G.result.gains[t] ? ' +' + G.result.gains[t] : '';
-          return `<span class="chip ${cls}">${ph === 'qcm_reveal' && G.fast === t ? '⚡ ' : ''}${G.offers[t] ? '📞? ' : ''}${esc(tname(t))} → ${LETTERS[a.choice]}${a.choice2 != null ? '/' + LETTERS[a.choice2] : ''} · ${(a.t / 1000).toFixed(1)}s${g}</span>`;
+          return `<span class="chip ${cls}">${ph === 'qcm_reveal' && G.fast === t ? '⚡ ' : ''}${esc(tname(t))} → ${LETTERS[a.choice]}${a.choice2 != null ? '/' + LETTERS[a.choice2] : ''} · ${(a.t / 1000).toFixed(1)}s${g}</span>`;
         }).join('') || '<span class="muted">Aucune réponse pour l\'instant</span>'}${G.blocked.map(t => `<span class="chip bad">⛔ ${esc(tname(t))} bloquée</span>`).join('')}</div>`;
       }
     }
@@ -4309,7 +4404,7 @@ Réponse : Thomas, à Venise
       <div class="setrow"><span class="grow">Activer les jokers</span><input type="checkbox" data-set="jokers" ${s.jokers ? 'checked' : ''}></div>
       <div class="setrow"><span class="grow">Temps pour choisir son joker (secondes)</span><input type="number" min="5" max="120" data-set="jokerTime" value="${s.jokerTime}"></div>
       <div class="setrow"><span class="grow">Nombre de chaque joker en début de partie</span><input type="number" min="0" max="9" data-set="jokerStock" value="${s.jokerStock}"></div>
-      <div class="setrow"><span class="grow">Temps pour accepter 📞 / 🔁 après une mauvaise réponse (secondes)</span><input type="number" min="3" max="60" data-set="offerTime" value="${s.offerTime ?? 10}"></div>
+      <div class="setrow"><span class="grow">Temps pour accepter 🔁 Seconde chance après une mauvaise réponse (secondes)</span><input type="number" min="3" max="60" data-set="offerTime" value="${s.offerTime ?? 10}"></div>
       <div class="setrow"><span class="grow">🎁 Gagner un joker au hasard après une mauvaise réponse</span><input type="checkbox" data-set="consolation" ${s.consolation ? 'checked' : ''}></div>
       ${JK.map(k => `<div class="setrow"><span style="width:26px">${JOKERS[k].icon}</span><span class="grow"><b>${esc(JOKERS[k].name)}</b> <span class="muted" style="font-size:12px">— ${esc(JOKERS[k].desc)}${JOKERS[k].qcm || JOKERS[k].open ? (JOKERS[k].bt ? '' : ' (quiz uniquement)') : ' (blind test uniquement)'}</span></span><input type="checkbox" data-jk="${k}" ${s.jk[k] ? 'checked' : ''}></div>`).join('')}
       <div class="row" style="margin-top:10px"><button class="sm" data-act="refillJ">Redonner le stock de départ à toutes les équipes</button></div>
@@ -4352,8 +4447,9 @@ Réponse : Thomas, à Venise
   const A = {
     sel: d => selectQ(+d.i), start, next, reveal, launch, good: btGood, bad: btBad, close: qClose, toggle: spToggle,
     skipJ: () => { const q = cur(); if (!q) return; resetRound(); G.screen = null; G.picks = {}; launch(); },
-    startGame: () => { if (!S.bank.length) { toast('Ajoute d\'abord des questions dans le programme'); openImport(); return; } if (G.idx >= 0 && !confirm('Recommencer depuis le début du programme ? (les scores ne sont pas remis à zéro : utilise « Nouvelle partie » pour ça)')) return; G.played = {}; G.prevRanks = {};
-      if (S.event.showRules !== false) { resetRound(); spPause(); G.idx = -1; G.rid = null; G.phase = 'rules'; G.screen = null; sfx('start'); renderAll(); } else selectQ(0); },
+    startGame: () => { if (!S.bank.length) { toast('Ajoute d\'abord des questions dans le programme'); openImport(); return; } if (G.idx >= 0 && !confirm('Recommencer depuis le début du programme ? (les scores ne sont pas remis à zéro : utilise « Nouvelle partie » pour ça)')) return; G.played = {}; G.prevRanks = {}; G.vplayed = [];
+      if (voteOn() && !themeRounds().length) { toast('Aucun thème à proposer : vérifie 🗳️ Vote des thèmes'); return; }
+      if (S.event.showRules !== false) { resetRound(); spPause(); G.idx = -1; G.rid = null; G.phase = 'rules'; G.screen = null; sfx('start'); renderAll(); } else startFirst(); },
     up: d => { const i = +d.i; if (i > 0) { [S.bank[i - 1], S.bank[i]] = [S.bank[i], S.bank[i - 1]]; if (G.idx === i) G.idx--; else if (G.idx === i - 1) G.idx++; renderAll(); } },
     down: d => { const i = +d.i; if (i < S.bank.length - 1) { [S.bank[i + 1], S.bank[i]] = [S.bank[i], S.bank[i + 1]]; if (G.idx === i) G.idx++; else if (G.idx === i + 1) G.idx--; renderAll(); } },
     edit: d => openEditor(null, +d.i),
@@ -4382,6 +4478,7 @@ Réponse : Thomas, à Venise
     finResume: () => { const pf = G.preFin || { idx: -1 }; G.fin = null; clearTimeout(finT); if (pf.idx >= 0) selectQ(pf.idx); else { G.phase = 'idle'; G.idx = -1; renderAll(); } toast('Partie reprise'); },
     offerYes: d => onOffer(d.t, true), offerNo: d => onOffer(d.t, false),
     eventSetup: () => openEventSetup(),
+    voteSetup: () => openVoteSetup(), voteSave, voteForce: d => closeVote(d.r), voteAgain: () => startVote(),
     evLogo: () => { $('#evLogoIn').click(); },
     evKind: d => { S.event.kind = d.k; save(); renderAll(); openEventSetup(); },
     evLogoDel: () => { S.event.logo = null; save(); renderAll(); openEventSetup(); },
@@ -4795,6 +4892,14 @@ function initEcran() {
     const scr = D.fin ? 'finale' : (D.screen || ({ idle: 'pause', round_end: 'roundScores', final: 'final' })[D.phase] || null);
     const strip = D.feed && D.feed.length ? `<div class="e-jstrip">${D.feed.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : '';
     if (scr === 'finale') h = finaleHtml(D.fin);
+    else if (D.vote && !D.screen) {
+      const V = D.vote; const res = D.phase === 'vote_result'; const tot = Math.max(1, V.cands.reduce((a, c) => a + c.n, 0)); const mx = Math.max(...V.cands.map(c => c.n));
+      const w = V.cands.find(c => c.id === V.winner);
+      h = `${res ? '' : ring(V.ends, V.dur)}<div class="e-kicker">Manche ${V.num} / ${V.total}</div>
+        <div class="e-title" style="font-size:${res ? 4 : 5}vw;margin:1vh 0">${res ? (V.tie ? '⚖️ Égalité… tirage au sort !' : V.auto ? 'Dernier thème' : '🎯 Le thème choisi est…') : '🗳️ Votez pour le thème !'}</div>
+        ${res && w ? `<div class="e-big" style="font-size:7vw;margin:2vh 0;animation:pop .8s ${V.tie ? '1.6s' : '.6s'} cubic-bezier(.2,1.5,.35,1) both">${esc(w.name)}</div>` : `<div class="e-sub">Sur votre téléphone · ${V.nVoted} vote${V.nVoted > 1 ? 's' : ''}</div>`}
+        <div class="e-themes">${V.cands.map((c, k) => `<div class="e-theme ${res ? (c.id === V.winner ? 'win' : 'lose') : (c.n && c.n === mx ? 'lead' : '')}" style="animation-delay:${k * 0.12}s"><div class="fill" style="width:${c.n / tot * 100}%"></div><div class="nm">${esc(c.name)}</div><div class="ct">${c.n} vote${c.n > 1 ? 's' : ''}</div><div class="who">${c.avs.map(a => AV(a)).join('')}</div></div>`).join('')}</div>`;
+    }
     else if (D.phase === 'rules' && D.rules && !D.screen) {
       h = `${D.event && (D.event.logo || D.event.company) ? brandHtml(D.event).replace('class="e-brand"', 'class="e-brand" style="transform:scale(.7);margin-bottom:0"') : ''}<div class="e-kicker">${esc(D.event.title || 'Blind test & Quiz')}</div><div class="e-title" style="font-size:4.2vw;margin:.5vh 0">📜 Les règles du jeu</div>
         <ul class="e-rules">${D.rules.map(([i, t], k) => `<li style="animation-delay:${0.3 + k * 0.35}s"><span class="ic">${esc(i)}</span><span>${esc(t)}</span></li>`).join('')}</ul>`;
@@ -4926,7 +5031,7 @@ function initJoueur() {
     });
   }
   let draftName = null;
-  const keepForm = () => { const n = $('#jn'); if (n) draftName = n.value; };
+  const keepForm = () => { const n = $('#jn') || $('#jen'); if (n) draftName = n.value; };
   const avPayload = () => myAv && myAv.photo ? { photo: myAv.photo } : { e: myAv.e, c: myAv.c };
 
   function retry(fn, ms) { clearTimeout(retryT); retryT = setTimeout(fn, ms); }
@@ -4970,7 +5075,7 @@ function initJoueur() {
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (!conn || !conn.open)) connect(); });
 
-  let joinEvent = null;
+  let joinEvent = null, voteEndsLocal = 0;
   let lastLbKey = null, lastWinVib = null, ansEndsLocal = 0, offerEndsLocal = 0;
   function lbHtml(lb, max, title = true) {
     const anim = lb.key !== lastLbKey; lastLbKey = lb.key;
@@ -4999,14 +5104,22 @@ function initJoueur() {
     }
     if (editAv) {
       me.innerHTML = '';
-      body.innerHTML = `<div class="j-title" style="font-size:30px">Votre avatar</div>${pickerHtml()}<button class="gold" id="avok" style="width:100%;max-width:400px;padding:15px;font-size:17px">Valider</button>`;
+      body.innerHTML = `<div class="j-title" style="font-size:30px">Votre équipe</div>
+        <div class="j-form"><input id="jen" maxlength="24" placeholder="Nom de votre équipe" value="${esc(draftName != null ? draftName : name)}" autocomplete="off"></div>
+        ${pickerHtml()}<button class="gold" id="avok" style="width:100%;max-width:400px;padding:15px;font-size:17px">Valider</button><button class="ghost" id="avcancel" style="width:100%;max-width:400px">Annuler</button>`;
       bindPicker();
-      $('#avok').onclick = () => { editAv = false; send({ t: 'avatar', av: avPayload() }); render(); };
+      $('#avok').onclick = () => {
+        const n = $('#jen').value.trim().slice(0, 24); if (!n) { setStatus('Le nom ne peut pas être vide'); return; }
+        name = n; saveName(n); draftName = null; editAv = false;
+        send({ t: 'join', pid, name, av: avPayload() }); render();
+      };
+      $('#avcancel').onclick = () => { draftName = null; editAv = false; render(); };
       return;
     }
     const nInv = Object.values(st.inv || {}).reduce((a, b) => a + b, 0);
-    me.innerHTML = `${myAvHtml()}<div><b>${esc(st.name)}</b>${st.score} pt${st.score > 1 ? 's' : ''} · ${st.rank}${st.rank === 1 ? 'er' : 'e'}/${st.nTeams}${nInv ? ' · 🃏' + nInv : ''}</div>`;
-    const mav = me.querySelector('.av'); if (mav) mav.onclick = () => { editAv = true; render(); };
+    me.innerHTML = `${myAvHtml()}<div style="cursor:pointer" id="jmeinfo"><b>${esc(st.name)} <span style="font-size:12px;color:var(--gold)">✎</span></b>${st.score} pt${st.score > 1 ? 's' : ''} · ${st.rank}${st.rank === 1 ? 'er' : 'e'}/${st.nTeams}${nInv ? ' · 🃏' + nInv : ''}</div>`;
+    const mav = me.querySelector('.av'); if (mav) mav.onclick = () => { editAv = true; draftName = null; render(); };
+    const mi = $('#jmeinfo'); if (mi) mi.onclick = () => { editAv = true; draftName = null; render(); };
     const ph = st.phase; let h = '';
     const scr = st.screen;
     const pos = st.round ? (st.multi ? 'Manche ' + st.round.num + ' · ' : '') + st.round.qn + '/' + st.round.nq : st.num;
@@ -5036,6 +5149,13 @@ function initJoueur() {
         <div class="j-mv">${m > 0 ? `<span class="up">▲ ${m} place${m > 1 ? 's' : ''}</span>` : m < 0 ? `<span class="down">▼ ${-m} place${-m > 1 ? 's' : ''}</span>` : ''}${st.qgain ? `<span class="${st.qgain > 0 ? 'up' : 'down'}">${st.qgain > 0 ? '+' : '−'}${Math.abs(st.qgain)} pt${Math.abs(st.qgain) > 1 ? 's' : ''}</span>` : ''}${st.streak >= 2 ? `<span class="fire">🔥 ${st.streak} d'affilée</span>` : ''}</div>`;
     } else if (scr === 'scores' && !live) {
       h = `<div class="j-txt muted">Classement</div><div class="j-score">${st.rank}${st.rank === 1 ? 'er' : 'e'}</div><div class="j-txt">sur ${st.nTeams} équipes · <b class="gold-t">${st.score} pts</b></div>${invHtml(st.inv)}`;
+    } else if (st.vote && (ph === 'vote' || ph === 'vote_result')) {
+      const V = st.vote; const w = V.cands.find(c => c.id === V.winner);
+      if (ph === 'vote_result') h = `<div class="j-txt muted">Manche ${V.num} / ${V.total}</div><div style="font-size:54px">🎯</div><div class="j-txt muted">${V.tie ? 'Égalité, tirage au sort :' : 'Le thème choisi est'}</div><div class="j-title gold-t">${esc(w ? w.name : '')}</div>${st.myVote && st.myVote === V.winner ? '<div class="j-mv"><span class="up">✓ Votre choix !</span></div>' : ''}`;
+      else h = `<div class="j-txt muted">Manche ${V.num} / ${V.total} · <b class="gold-t" id="jvt"></b></div><div class="j-title" style="font-size:32px">🗳️ Choisissez le thème</div>
+        <div class="j-opts">${V.cands.map(c => `<button class="j-theme ${st.myVote === c.id ? 'on' : ''}" data-vote="${esc(c.id)}"><span>${st.myVote === c.id ? '✓ ' : ''}${esc(c.name)}</span><span class="c">${c.n} vote${c.n > 1 ? 's' : ''}</span></button>`).join('')}</div>
+        <div class="j-txt muted" style="font-size:14px">${st.myVote ? 'Vote enregistré — vous pouvez changer d\'avis jusqu\'à la fin' : 'Le thème le plus choisi sera joué'}</div>`;
+      voteEndsLocal = Date.now() + (st.voteRem || 0);
     } else if (ph === 'rules' && st.rules) {
       h = `${jBrand(st.event)}<div class="j-title" style="font-size:32px">📜 Les règles</div><ul class="j-rules">${st.rules.map(([i, t], k) => `<li style="animation-delay:${k * 0.12}s"><span class="ic">${esc(i)}</span><span>${esc(t)}</span></li>`).join('')}</ul><div class="j-txt muted" style="font-size:14px">La partie va commencer…</div>`;
     } else if (ph === 'idle' && st.event && (st.event.title || st.event.logo || st.event.company || st.event.occ)) {
@@ -5089,7 +5209,7 @@ function initJoueur() {
       const oim = i => st.oimg && st.oimg[i] && getA(st.oimg[i]) ? `<img src="${getA(st.oimg[i])}" alt="">` : '';
       const btn = i => `<button class="j-opt ${i === st.myChoice ? 'picked' : ''}" data-c="${i}" style="background:${COLORS[i]}" ${i === st.myChoice ? 'disabled' : ''}><span class="s">${SHAPES[i]}</span>${oim(i)}${esc(st.options[i])}</button>`;
       if (ph === 'qcm_ask' && chosen == null) h += `<div class="j-opts">${st.qidx.map(btn).join('')}</div>`;
-      else if (ph === 'qcm_ask' && st.needSecond) h += `<div class="j-active">📞 Appel à un ami : choisissez une autre réponse</div><div class="j-opts">${st.qidx.map(btn).join('')}</div>`;
+      else if (ph === 'qcm_ask' && st.needSecond) h += `<div class="j-active">Choisissez une autre réponse</div><div class="j-opts">${st.qidx.map(btn).join('')}</div>`;
       else if (chosen != null) h += [chosen, st.myChoice2].filter(x => x != null).map(c => `<div class="j-opt" style="background:${COLORS[c]};width:100%;max-width:460px"><span class="s">${SHAPES[c]}</span>${esc(st.options[c])}</div>`).join('') + `<div class="j-txt muted">Réponse enregistrée — attendez la révélation</div>`;
       else h += `<div class="j-title res-bad">Temps écoulé</div><div class="j-txt muted">Pas de réponse pour cette question</div>`;
     } else if (ph === 'qcm_reveal') {
@@ -5111,6 +5231,7 @@ function initJoueur() {
     }));
     body.querySelectorAll('[data-tg]').forEach(b => b.addEventListener('click', () => { if (send({ t: 'joker', j: pickTarget, target: b.dataset.tg })) { pickTarget = null; changing = false; vib(60); } }));
     body.querySelectorAll('[data-offer]').forEach(b => b.addEventListener('click', () => { if (send({ t: 'offer', yes: b.dataset.offer === '1' })) vib(60); }));
+    body.querySelectorAll('[data-vote]').forEach(b => b.addEventListener('click', () => { if (send({ t: 'vote', r: b.dataset.vote })) vib(50); }));
     const jn = $('#jnone'); if (jn) jn.onclick = () => { if (send({ t: 'joker', j: 'none' })) { changing = false; } };
     const jc = $('#jchg'); if (jc) jc.onclick = () => { changing = true; render(); };
     const jb = $('#jback'); if (jb) jb.onclick = () => { pickTarget = null; render(); };
@@ -5119,6 +5240,7 @@ function initJoueur() {
     const t = $('#jt'); if (t) t.textContent = Math.max(0, Math.ceil((endsLocal - Date.now()) / 1000)) + 's';
     const j = $('#jjt'); if (j) j.textContent = Math.max(0, Math.ceil((jEndsLocal - Date.now()) / 1000)) + 's';
     const at = $('#jat'); if (at && ansEndsLocal && !at.classList.contains('over')) { const r = Math.max(0, Math.ceil((ansEndsLocal - Date.now()) / 1000)); at.textContent = r + 's'; at.classList.toggle('low', r <= 5); }
+    const jv = $('#jvt'); if (jv && voteEndsLocal) jv.textContent = Math.max(0, Math.ceil((voteEndsLocal - Date.now()) / 1000)) + 's';
     const ot = $('#jot'); if (ot && offerEndsLocal) ot.textContent = Math.max(0, Math.ceil((offerEndsLocal - Date.now()) / 1000)) + 's';
   }, 250);
 
