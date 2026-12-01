@@ -1,0 +1,25 @@
+// Vérifie le relais déployé :  node relais/test-en-ligne.mjs [wss://adresse]
+const URL0 = process.argv[2] || 'wss://adq-relais.adevenements.workers.dev';
+const code = 'TEST' + Math.floor(Math.random() * 1e6);
+const key = 'k' + Math.random().toString(36).slice(2);
+const open = q => new Promise((ok, ko) => { const s = new WebSocket(URL0 + '/ws?' + q); const box = []; s.onmessage = e => box.push(e.data); s.onopen = () => ok({ s, box }); s.onerror = () => ko(new Error('connexion impossible : ' + q)); });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (box, test, what) => { for (let i = 0; i < 50; i++) { const m = box.find(test); if (m) return m; await wait(100); } throw new Error('rien reçu : ' + what); };
+const t0 = Date.now();
+const p = await open(`code=${code}&role=player&cid=tel1`);
+p.s.send(JSON.stringify({ t: 'hello' }));
+await until(p.box, m => m.includes('nohost'), 'nohost');
+const h = await open(`code=${code}&role=host&key=${key}`);
+await until(h.box, m => m.includes('"hello"'), 'hello présenté à la régie');
+p.s.send(JSON.stringify({ t: 'buzz' }));
+await until(h.box, m => m.includes('"buzz"'), 'buzz côté régie');
+h.s.send(JSON.stringify({ to: 'tel1', d: { t: 'state', phase: 'ok' } }));
+await until(p.box, m => m.includes('"state"'), 'state côté joueur');
+p.s.send('ping');
+await until(p.box, m => m === 'pong', 'pong');
+const pirate = new WebSocket(`${URL0}/ws?code=${code}&role=host&key=pirate`);
+const refus = await new Promise(r => { pirate.onclose = e => r(e.code); });
+if (refus !== 4003) throw new Error('régie pirate non refusée : ' + refus);
+p.s.close(); h.s.close();
+console.log(`relais en ligne OK (${Date.now() - t0} ms) : nohost, présentation, aller-retour, ping, refus du pirate`);
+process.exit(0);

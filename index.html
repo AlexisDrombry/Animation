@@ -3163,6 +3163,32 @@ function assetClient(send, onLoaded) {
     retry() { for (const k of [...asked]) if (!cache.has(k)) asked.delete(k); }
   };
 }
+/* ---------- Relais principal : notre serveur WebSocket (dossier relais/, Cloudflare) ---------- */
+// Adresse donnée par « npx wrangler deploy », en wss://. Vide = relais désactivé (PeerJS + MQTT seulement).
+const RELAY_URL = 'wss://adq-relais.adevenements.workers.dev';
+function wsClient(qs, onMsg, onUp, onDown) {
+  const WSC = window.FakeRelaySocket || window.WebSocket; // FakeRelaySocket : tests uniquement
+  if (!RELAY_URL || !WSC) return null;
+  let delay = 1000, pingT = null;
+  const api = { ok: false, s: null, stop: false,
+    send(m) { if (!api.ok) return false; try { api.s.send(JSON.stringify(m)); return true; } catch (e) { return false; } },
+    end() { api.stop = true; api.ok = false; try { api.s.close(); } catch (e) {} } };
+  const open = () => {
+    let s; try { s = new WSC(RELAY_URL + '/ws?' + qs); } catch (e) { setTimeout(open, delay); return; }
+    api.s = s;
+    s.onopen = () => { if (api.s !== s) return; api.ok = true; delay = 1000; clearInterval(pingT); pingT = setInterval(() => { try { s.send('ping'); } catch (e) {} }, 20000); onUp && onUp(api); };
+    s.onmessage = e => { if (e.data === 'pong') return; let d; try { d = JSON.parse(e.data); } catch (er) { return; } onMsg(d, api); };
+    s.onclose = e => {
+      if (api.s !== s) return;
+      clearInterval(pingT); api.ok = false;
+      if (e && (e.code === 4000 || e.code === 4003)) api.stop = true; // remplacé par une autre régie / refusé : ne pas insister
+      onDown && onDown(e && e.code);
+      if (!api.stop) { setTimeout(open, delay); delay = Math.min(delay * 2, 10000); }
+    };
+  };
+  open();
+  return api;
+}
 /* ---------- Relais de secours (MQTT public, sans compte) ---------- */
 const BROKERS = [['broker.hivemq.com', 8884, '/mqtt'], ['broker.emqx.io', 8084, '/mqtt'], ['test.mosquitto.org', 8081, '/mqtt']];
 const MQ_ROOT = 'adevenements-quiz-v1/';
@@ -3239,17 +3265,14 @@ function initRegie() {
   $('#spHide').onchange = e => $('#spwrap').classList.toggle('blur', e.target.checked);
 
   /* ---------- Réseau (PeerJS) ---------- */
-  let peer = null, retries = 0, restartT = null;
-  function setNet(s) {
-    const map = { ok: ['ok', 'En ligne'], connecting: ['warn', 'Connexion…'], busy: ['warn', 'Code en cours de libération…'], taken: ['err', 'Code indisponible – clique « Nouveau code »'], error: ['err', 'Hors ligne – nouvelle tentative…'] };
-    const [c, t] = map[s] || map.connecting;
-    $('#netdot').className = 'dot ' + c; $('#nettxt').textContent = t; setNetExtra();
-  }
+  let peer = null, retries = 0, restartT = null, netS = 'connecting';
+  const NETMAP = { ok: ['ok', 'En ligne'], connecting: ['warn', 'Connexion…'], busy: ['warn', 'Code en cours de libération…'], taken: ['err', 'Code indisponible – clique « Nouveau code »'], error: ['err', 'Hors ligne – nouvelle tentative…'] };
+  function setNet(s) { netS = NETMAP[s] ? s : 'connecting'; setNetExtra(); }
   function scheduleRestart(ms) { clearTimeout(restartT); restartT = setTimeout(startPeer, ms); }
   function startPeer() {
     clearTimeout(restartT);
     if (peer) { try { peer.destroy(); } catch (e) {} }
-    conns.clear();
+    for (const k of [...conns.keys()]) if (!/^(mq|ws)_/.test(k)) conns.delete(k); // les relais ne dépendent pas de PeerJS : on garde leurs joueurs
     setNet('connecting');
     if (typeof Peer === 'undefined') { setNet('error'); scheduleRestart(5000); return; }
     const p = new Peer(PREFIX + S.code, { debug: 0 });
@@ -3270,29 +3293,54 @@ function initRegie() {
     });
   }
   const safeSend = (conn, msg) => { try { if (conn.open) conn.send(msg); } catch (e) {} };
-  // relais de secours : la régie écoute sur tous les relais
+  // Joueur arrivé par un relais (WebSocket ou MQTT) : « connexion virtuelle » qui passe par onPlayerMsg comme PeerJS.
+  // send est re-branché à chaque message : le joueur a pu changer de broker / de connexion.
+  function relayIn(id, d, send, via) {
+    let v = conns.get(id); const isNew = !v;
+    if (!v) { const vc = { connectionId: id, open: true, _last: 0, close() { vc.open = false; } }; v = { conn: vc, tid: null }; conns.set(id, v); }
+    v.conn.send = send; v.conn._last = Date.now();
+    if (isNew || (d && d.t === 'hello')) safeSend(v.conn, { t: 'welcome', event: eventView(), via });
+    if (d && (d.t === 'ping' || d.t === 'hello')) return;
+    if (d && d.t === 'bye') { conns.delete(id); renderAll(); return; }
+    onPlayerMsg(v.conn, d);
+  }
+  // relais principal : notre serveur WebSocket (port 443)
+  if (!S.hostKey) { S.hostKey = uid() + uid() + uid(); save(); }
+  let WS = null;
+  function wsStart() {
+    if (WS) WS.end();
+    for (const k of [...conns.keys()]) if (k.startsWith('ws_')) conns.delete(k);
+    WS = wsClient('role=host&code=' + S.code + '&key=' + S.hostKey, m => {
+      if (!m || typeof m.from !== 'string' || !m.from || m.from.length > 40) return;
+      relayIn('ws_' + m.from, m.d, x => WS.send({ to: m.from, d: x }), 'ws');
+    }, setNetExtra, code => {
+      setNetExtra();
+      if (code === 4000) toast('La régie a été ouverte dans un autre onglet ou sur un autre PC');
+      if (code === 4003) toast('Ce code est utilisé par une autre régie – clique « Nouveau code »');
+    });
+    setNetExtra();
+  }
+  const wsOk = () => !!(WS && WS.ok);
+  // relais de secours : la régie écoute sur tous les brokers MQTT
   const MQ = BROKERS.map(() => null); const mqOk = () => MQ.some(x => x && x.ok);
   function mqStart(bi) {
     if (MQ[bi] && MQ[bi].ok) return;
     const base = MQ_ROOT + S.code + '/';
     MQ[bi] = mqClient(bi, (topic, d, api) => {
       const cid = topic.split('/').pop(); if (!cid || cid.length > 40) return;
-      const id = 'mq_' + cid;
-      let v = conns.get(id);
-      if (!v) {
-        const vc = { connectionId: id, open: true, _last: Date.now(), _code: S.code, send: m => api.pub(base + 'down/' + cid, m), close() { vc.open = false; } };
-        v = { conn: vc, tid: null }; conns.set(id, v);
-        safeSend(vc, { t: 'welcome', event: eventView(), via: 'mq' });
-      }
-      v.conn._last = Date.now();
-      if (d && d.t === 'ping') return;
-      if (d && d.t === 'bye') { conns.delete(id); renderAll(); return; }
-      onPlayerMsg(v.conn, d);
+      relayIn('mq_' + cid, d, m => api.pub(base + 'down/' + cid, m), 'mq');
     }, api => { api.sub(base + 'up/+'); setNetExtra(); }, () => { setNetExtra(); setTimeout(() => mqStart(bi), 4000); });
   }
   function mqRestartAll() { MQ.forEach((x, i) => { if (x) x.end(); MQ[i] = null; }); [...conns.keys()].forEach(k => { if (k.startsWith('mq_')) conns.delete(k); }); BROKERS.forEach((_, i) => mqStart(i)); }
   setInterval(() => { let ch = false; for (const [k, v] of conns) if (k.startsWith('mq_') && Date.now() - v.conn._last > 40000) { conns.delete(k); ch = true; } if (ch) renderAll(); }, 5000);
-  function setNetExtra() { const el = $('#nettxt'); if (!el) return; el.dataset.mq = mqOk() ? '1' : ''; const b = el.textContent.replace(/ · secours.*$/, ''); el.textContent = b + (mqOk() ? ' · secours ✓' : ''); }
+  function setNetExtra() {
+    const el = $('#nettxt'); if (!el) return;
+    const [c, t] = NETMAP[netS];
+    // le relais suffit à lui seul pour jouer : pastille verte même si PeerJS est en panne
+    $('#netdot').className = 'dot ' + (wsOk() ? 'ok' : c);
+    el.dataset.mq = mqOk() ? '1' : '';
+    el.textContent = (wsOk() && netS !== 'ok' ? 'En ligne (relais)' : t) + (wsOk() && netS === 'ok' ? ' · relais ✓' : '') + (mqOk() ? ' · secours ✓' : '');
+  }
   const connectedTids = () => { const s = new Set(); for (const v of conns.values()) if (v.tid) s.add(v.tid); return s; };
 
   function setAvatar(tid, av) {
@@ -4729,7 +4777,7 @@ Réponse : Thomas, à Venise
     resetScores: () => { if (!confirm('Nouvelle partie : scores à 0 et jokers remis au stock de départ ?')) return; for (const t of Object.values(S.teams)) { t.score = 0; t.rounds = {}; t.streak = 0; t.best = 0; t.wrongs = 0; t.jokers = freshJokers(); } G.played = {}; G.prevRanks = {}; G.prevScores = {}; renderAll(); },
     refillJ: () => { if (!confirm('Redonner le stock de départ de jokers à toutes les équipes ?')) return; for (const t of Object.values(S.teams)) t.jokers = freshJokers(); save(); toast('Jokers redistribués'); },
     clearTeams: () => { if (!confirm('Supprimer toutes les équipes ?')) return; S.teams = {}; renderAll(); },
-    newCode: () => { if (!confirm('Générer un nouveau code ? Les téléphones devront rescanner le QR code.')) return; S.code = newCode(); save(); retries = 0; startPeer(); mqRestartAll(); renderAll(); },
+    newCode: () => { if (!confirm('Générer un nouveau code ? Les téléphones devront rescanner le QR code.')) return; S.code = newCode(); save(); retries = 0; startPeer(); wsStart(); mqRestartAll(); renderAll(); },
     settings: openSettings, sounds: openSounds,
     play: d => playRef(d.r), sstop: stopAll,
     tsnd: d => playRef(S.settings.sounds[d.e]),
@@ -4960,6 +5008,7 @@ Réponse : Thomas, à Venise
   });
 
   startPeer();
+  wsStart();
   mqRestartAll();
   renderAll();
   renderBoard();
@@ -5002,9 +5051,20 @@ function initEcran() {
       c.on('data', d => { if (c === conn) onMsg(d); });
       c.on('close', () => { if (c === conn) retry(openConn, 2000); });
     };
-    send = m => { try { if (conn && conn.open) { conn.send(m); return true; } } catch (e) {} return false; };
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (!conn || !conn.open)) connect(); });
-    connect();
+    // relais d'abord (même chemin que les téléphones), PeerJS si rien après 4 s
+    let wsOn = false;
+    const W = wsClient('role=player&code=' + remote + '&cid=ecran' + uid(), d => {
+      if (!d) return;
+      if (d.t === 'welcome') { if (!wsOn) { wsOn = true; AC.retry(); } W.send({ t: 'display-hello' }); return; } // à chaque welcome : la régie a pu redémarrer
+      if (d.t === 'nohost') { wsOn = false; status('En attente de la régie…'); return; }
+      onMsg(d);
+    }, api => api.send({ t: 'hello' }), () => { wsOn = false; setTimeout(() => { if (!wsOn && !peer) connect(); }, 4000); });
+    send = m => {
+      if (W && W.ok && wsOn) return W.send(m);
+      try { if (conn && conn.open) { conn.send(m); return true; } } catch (e) {} return false;
+    };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !wsOn && (!conn || !conn.open)) connect(); });
+    if (W) { status('Connexion à la régie…'); setTimeout(() => { if (!wsOn && !peer) connect(); }, 4000); } else connect();
   } else {
     const bc = 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL) : null;
     if (!bc) { stage.innerHTML = '<div class="e-sub">Navigateur non compatible – utilise Chrome, Edge ou Firefox.</div>'; return; }
@@ -5226,19 +5286,42 @@ function initJoueur() {
   const body = $('#j-body'), status = $('#j-status'), me = $('#j-me');
   let mq = null, mqUp = false, mqWelcomed = false, mqBi = 0, mqTimer = null, fallT = null;
   const myCid = (pid + uid()).replace(/[^a-z0-9]/gi, '').slice(0, 30);
-  const setStatus = s => { if (mqWelcomed && s && !/Pas connecté|patiente/.test(s)) return; status.textContent = s; };
+  let ws = null, wsWelcomed = false, fallOff = false; // fallOff : relais principal OK → PeerJS et MQTT au repos
+  const setStatus = s => { if ((mqWelcomed || wsWelcomed) && s && !/Pas connecté|patiente/.test(s)) return; status.textContent = s; };
   const send = m => {
+    if (ws && ws.ok && wsWelcomed) return ws.send(m);
     try { if (conn && conn.open) { conn.send(m); return true; } } catch (e) {}
     if (mq && mq.ok && mqWelcomed) return mq.pub(MQ_ROOT + code + '/up/' + myCid, m);
     return false;
   };
+  function wsConnect() {
+    if (ws) return ws;
+    const fallSoon = () => setTimeout(() => { if (!wsWelcomed) { fallOff = false; if (!peer) connect(); } }, 4000);
+    ws = wsClient('role=player&code=' + code + '&cid=' + myCid, d => {
+      if (!d) return;
+      if (d.t === 'nohost') { wsWelcomed = false; setStatus('La régie n\'est pas encore ouverte – patiente un instant…'); fallSoon(); return; }
+      if (d.t === 'welcome') {
+        if (!wsWelcomed) { wsWelcomed = true; setStatus(''); AC.retry(); stopFallbacks(); }
+        if (name) send({ t: 'join', pid, name, av: avPayload() }); // à chaque welcome : la régie a pu redémarrer
+      }
+      onData(d);
+    }, api => api.send({ t: 'hello' }), () => { wsWelcomed = false; fallSoon(); });
+    if (ws) fallSoon();
+    return ws;
+  }
+  function stopFallbacks() {
+    fallOff = true;
+    clearTimeout(fallT); clearTimeout(retryT); clearTimeout(mqTimer);
+    if (peer) { const p = peer; peer = null; conn = null; try { p.destroy(); } catch (e) {} }
+    if (mq) { const m = mq; mq = null; mqWelcomed = false; m.end(); }
+  }
   function mqConnect() {
-    if (mq && mq.ok) return;
+    if (fallOff || (mq && mq.ok)) return;
     clearTimeout(mqTimer);
     const bi = mqBi;
-    mq = mqClient(bi, (topic, d) => { if (!mqWelcomed && d && d.t === 'welcome') { mqWelcomed = true; setStatus(''); AC.retry(); if (name) send({ t: 'join', pid, name, av: avPayload() }); } onData(d); },
+    mq = mqClient(bi, (topic, d) => { if (d && d.t === 'welcome') { if (!mqWelcomed) { mqWelcomed = true; setStatus(''); AC.retry(); } if (name) send({ t: 'join', pid, name, av: avPayload() }); } onData(d); }, // re-join à chaque welcome : la régie a pu redémarrer et oublier l'équipe
       api => { mqUp = true; api.sub(MQ_ROOT + code + '/down/' + myCid); const hello = () => { if (!mqWelcomed && api.ok) { api.pub(MQ_ROOT + code + '/up/' + myCid, { t: 'hello' }); mqTimer = setTimeout(() => { if (!mqWelcomed) { mqBi = (mqBi + 1) % BROKERS.length; api.end(); mq = null; mqConnect(); } }, 6000); } }; hello(); },
-      () => { mqUp = false; mqWelcomed = false; mq = null; mqBi = (bi + 1) % BROKERS.length; mqTimer = setTimeout(mqConnect, 1500); });
+      () => { if (fallOff) return; mqUp = false; mqWelcomed = false; mq = null; mqBi = (bi + 1) % BROKERS.length; mqTimer = setTimeout(mqConnect, 1500); });
   }
   setInterval(() => { if (mq && mq.ok && mqWelcomed) mq.pub(MQ_ROOT + code + '/up/' + myCid, { t: 'ping' }); }, 12000);
   window.addEventListener('pagehide', () => { if (mq && mq.ok && mqWelcomed) mq.pub(MQ_ROOT + code + '/up/' + myCid, { t: 'bye' }); });
@@ -5272,6 +5355,7 @@ function initJoueur() {
 
   function retry(fn, ms) { clearTimeout(retryT); retryT = setTimeout(fn, ms); }
   function connect() {
+    if (fallOff) return;
     clearTimeout(retryT);
     clearTimeout(fallT); fallT = setTimeout(() => { if (!(conn && conn.open)) mqConnect(); }, 4000);
     if (peer) { try { peer.destroy(); } catch (e) {} }
@@ -5287,6 +5371,7 @@ function initJoueur() {
     p.on('disconnected', () => { if (p === peer && !p.destroyed) try { p.reconnect(); } catch (e) { retry(connect, 3000); } });
   }
   function openConn() {
+    if (fallOff) return;
     if (!peer || peer.destroyed) return connect();
     if (conn) { try { conn.close(); } catch (e) {} }
     const c = peer.connect(PREFIX + code, { reliable: true }); conn = c;
@@ -5311,7 +5396,11 @@ function initJoueur() {
       if (d.t === 'asset') AC.put(d.key, d.data);
       if (d.t === 'welcome') { joinEvent = d.event || null; if (!st) render(); }
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (!conn || !conn.open)) connect(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || (ws && ws.ok && wsWelcomed) || (conn && conn.open)) return;
+    if (ws && !ws.ok) { ws.end(); ws = null; } // socket coupé pendant la veille : on en rouvre un sans attendre
+    if (!wsConnect()) connect();
+  });
 
   let joinEvent = null, voteEndsLocal = 0;
   let lastLbKey = null, lastWinVib = null, ansEndsLocal = 0, offerEndsLocal = 0;
@@ -5484,7 +5573,7 @@ function initJoueur() {
   }, 250);
 
   if (!code) { body.innerHTML = '<div class="j-txt">Lien invalide – scannez le QR code affiché à l\'écran.</div>'; return; }
-  render(); connect();
+  render(); if (!wsConnect()) connect(); // relais d'abord ; PeerJS puis MQTT seulement s'il ne répond pas en 4 s
 }
 
 if (MODE === 'regie') initRegie();
