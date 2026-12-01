@@ -3228,6 +3228,7 @@ function initRegie() {
   S.settings.jk = Object.assign({}, DEF.jk, S.settings.jk || {});
   S.settings.sounds = Object.assign({}, DEF.sounds, S.settings.sounds || {});
   const freshJokers = () => Object.fromEntries(JK.map(k => [k, S.settings.jk[k] ? (JOKERS[k].once ? 1 : S.settings.jokerStock) : 0]));
+  const zeroTeams = () => { for (const t of Object.values(S.teams)) { t.score = 0; t.rounds = {}; t.streak = 0; t.best = 0; t.wrongs = 0; t.jokers = freshJokers(); } };
   for (const t of Object.values(S.teams)) { if (!t.jokers) t.jokers = freshJokers(); if (t.jokers.retry === undefined) t.jokers.retry = S.settings.jk.retry ? 1 : 0; if (!t.av) t.av = randAv(); }
   const newCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
   if (!S.code) S.code = newCode();
@@ -4148,10 +4149,10 @@ function initRegie() {
     if (G.phase === 'finale' && G.fin) {
       const F = G.fin; const nxt = F.steps[F.i + 1];
       el.innerHTML = `<div class="meta">Finale · étape ${F.i + 1}/${F.steps.length}</div><h1 class="serif" style="font-size:40px;color:var(--gold2)">🏆 Les résultats</h1>
-        <div class="ctrl"><button class="ghost" data-act="finPrev" ${F.i ? '' : 'disabled'}>◀ Précédent</button>${nxt ? `<button class="gold" data-act="finNext">${esc(finLabel(nxt))} ▶</button>` : '<button disabled>Fin de la finale</button>'}</div>
+        <div class="ctrl"><button class="ghost" data-act="finPrev" ${F.i ? '' : 'disabled'}>◀ Précédent</button>${nxt ? `<button class="gold" data-act="finNext">${esc(finLabel(nxt))} ▶</button>` : '<button class="gold" data-act="endGame">✅ Terminer la partie</button>'}</div>
         <div class="kbd"><b>Espace</b> / <b>→</b> étape suivante · <b>←</b> précédente. Chaque place du Top 5 est révélée après un roulement de tambour, le 1ᵉʳ avec une animation spéciale.</div>
         <ol class="finsteps">${F.steps.map((st, i) => `<li class="${i === F.i ? 'cur' : i < F.i ? 'done' : ''}" data-act="finTo" data-i="${i}">${i + 1}. ${esc(finLabel(st))}</li>`).join('')}</ol>
-        <div class="row" style="gap:8px"><button class="sm ghost" data-act="finResume">↩ Reprendre la partie</button><button class="sm ghost" data-act="scr" data-s="final">Podium</button><button class="sm ghost" data-act="finRestart">Recommencer la finale</button></div>`;
+        <div class="row" style="gap:8px"><button class="sm ghost" data-act="finResume">↩ Reprendre la partie</button><button class="sm ghost" data-act="scr" data-s="final">Podium</button><button class="sm ghost" data-act="finRestart">Recommencer la finale</button>${nxt ? '<button class="sm ghost" data-act="endGame">✅ Terminer la partie</button>' : ''}</div>`;
       return;
     }
     if (G.phase === 'round_intro') {
@@ -4774,7 +4775,14 @@ Réponse : Thomas, à Venise
     mans: d => onAnswer(d.t, +d.i),
     tjk: d => openTeamJokers(d.t),
     tjkd: d => { const t = S.teams[d.t]; if (!t) return; t.jokers[d.k] = Math.max(0, (t.jokers[d.k] || 0) + +d.d); save(); openTeamJokers(d.t); },
-    resetScores: () => { if (!confirm('Nouvelle partie : scores à 0 et jokers remis au stock de départ ?')) return; for (const t of Object.values(S.teams)) { t.score = 0; t.rounds = {}; t.streak = 0; t.best = 0; t.wrongs = 0; t.jokers = freshJokers(); } G.played = {}; G.prevRanks = {}; G.prevScores = {}; renderAll(); },
+    resetScores: () => { if (!confirm('Nouvelle partie : scores à 0 et jokers remis au stock de départ ?')) return; zeroTeams(); G.played = {}; G.prevRanks = {}; G.prevScores = {}; renderAll(); },
+    // fin de finale : retour à l'état d'une page fraîchement ouverte, équipes gardées (scores à 0)
+    endGame: () => {
+      if (!confirm('Terminer la partie ?\n\nLes scores et les jokers repartent à zéro, l\'écran public revient sur le QR code. Les équipes restent connectées (« Vider » pour les supprimer).')) return;
+      clearTimeout(finT); spPause(); resetRound(); zeroTeams();
+      Object.assign(G, { screen: 'lobby', phase: 'idle', idx: -1, played: {}, rid: null, prevRanks: {}, prevScores: {}, vplayed: [], vote: null, fin: null, preFin: null });
+      renderAll(); toast('Partie terminée – prêt pour une nouvelle partie');
+    },
     refillJ: () => { if (!confirm('Redonner le stock de départ de jokers à toutes les équipes ?')) return; for (const t of Object.values(S.teams)) t.jokers = freshJokers(); save(); toast('Jokers redistribués'); },
     clearTeams: () => { if (!confirm('Supprimer toutes les équipes ?')) return; S.teams = {}; renderAll(); },
     newCode: () => { if (!confirm('Générer un nouveau code ? Les téléphones devront rescanner le QR code.')) return; S.code = newCode(); save(); retries = 0; startPeer(); wsStart(); mqRestartAll(); renderAll(); },
