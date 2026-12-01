@@ -2850,6 +2850,7 @@ button.sm.bad{background:var(--bad);border-color:var(--bad);color:#fff}
         <button class="sm" data-act="newOpen">+ Question</button>
         <button class="sm" data-act="newRound">+ Manche</button>
         <button class="sm" data-act="voteSetup" id="voteBtn">🗳️ Vote des thèmes</button>
+        <button class="sm" data-act="similar" title="Compléter une manche avec des morceaux du même style (annuaire Deezer)">✨ Titres similaires</button>
         <button class="sm gold" data-act="bulk">📄 Importer (PDF, Word, texte)</button>
       </div>
       <div id="selbar" class="selbar hidden"></div>
@@ -2931,7 +2932,7 @@ document.body.dataset.mode = MODE;
 const JOKERS = {
   retry:  { icon: '🔁', name: 'Seconde chance', desc: 'Proposé quand vous vous trompez au blind test : retentez votre chance (1 seule fois par partie)', bt: true, reactive: true, once: true },
   choix4: { icon: '🔢', name: '4 propositions', desc: '4 réponses possibles s\'affichent sur votre téléphone', bt: true, qcm: false },
-  choix2: { icon: '✌️', name: '2 propositions', desc: 'Seulement 2 réponses possibles (50/50)', bt: true, qcm: true },
+  choix2: { icon: '✌️', name: '2 propositions', desc: 'Seulement 2 réponses possibles (50/50). Au blind test : 1 seule équipe (la plus rapide), main d\'office et 3 s d\'écoute', bt: true, qcm: true },
   vol:    { icon: '🗡️', name: '−1 point à un adversaire', desc: 'Retirez 1 point à l\'équipe de votre choix', bt: true, qcm: true, open: true, target: true },
   bonus:  { icon: '⭐', name: '+2 points', desc: '2 points de plus si vous trouvez', bt: true, qcm: true, open: true },
   bloque: { icon: '⛔', name: 'Bloquer une équipe', desc: 'Une équipe ne peut pas jouer ce tour', bt: true, qcm: true, open: true, target: true }
@@ -3528,10 +3529,12 @@ function initRegie() {
     if (isReactive(k)) return false;
     if (q.type === 'bt' && (k === 'choix4' || k === 'choix2') && !q.title) return false;
     if (q.type === 'qcm' && k === 'choix2' && q.options.length < 3) return false;
+    if (q.type === 'bt' && k === 'choix2' && j2Taker(tid)) return false; // 1 seule équipe par morceau : la plus rapide
     if (JOKERS[k].target && Object.keys(S.teams).length < 2) return false;
     return true;
   }
   const availJ = (tid, q) => JK.filter(k => canUse(tid, k, q));
+  const j2Taker = tid => Object.keys(G.picks).find(x => x !== tid && G.picks[x] && G.picks[x].j === 'choix2');
   function canReact(tid, k, q) {
     const t = S.teams[tid];
     return !!(S.settings.jokers && t && q && JOKERS[k] && S.settings.jk[k] && JOKERS[k][q.type] && t.jokers && (t.jokers[k] || 0) > 0 && !G.second[tid]);
@@ -3578,7 +3581,14 @@ function initRegie() {
   }
 
   /* ---------- Logique de jeu ---------- */
-  let qTimer = null, jTimer = null, boardT = null, aTimer = null, oTimer = null;
+  let qTimer = null, jTimer = null, boardT = null, aTimer = null, oTimer = null, j2Cut = null, j2End = null;
+  // Joker 2 propositions au blind test : l'équipe a la main, 3 s de morceau puis choix ; erreur ou temps écoulé → les autres buzzent
+  function j2Release() { clearTimeout(j2Cut); clearTimeout(j2End); if (!G.j2) return; G.j2 = null; if (G.phase === 'bt_play') spResume(); }
+  function j2Timeout() {
+    if (!G.j2 || G.phase !== 'bt_play') return;
+    const tid = G.j2.tid; G.locked.push(tid); G.lastWrong = { name: tname(tid), label: 'temps écoulé', at: Date.now() };
+    wrongHit(tid); sfx('end'); j2Release(); renderAll();
+  }
   function startAnsTimer() {
     clearInterval(aTimer); G.ansExpired = false;
     G.ansEnds = Date.now() + Math.max(3, S.settings.answerTime || 15) * 1000;
@@ -3612,8 +3622,8 @@ function initRegie() {
     renderAll();
   }
   function resetRound() {
-    Object.assign(G, { finalized: false, callouts: [], penal: {}, found: { title: null, artist: null }, partial: {}, buzz: null, locked: [], answers: {}, startedAt: 0, endsAt: 0, result: null, picks: {}, active: {}, blocked: [], second: {}, offers: {}, ansEnds: 0, ansExpired: false, fast: null, appelNow: false, btOpts: null, btShow: {}, q2: {}, consol: {}, feed: [], jokerEnds: 0, lastWrong: null });
-    clearInterval(qTimer); clearInterval(jTimer); clearTimeout(boardT); clearInterval(aTimer); clearTimeout(oTimer);
+    Object.assign(G, { finalized: false, callouts: [], penal: {}, found: { title: null, artist: null }, partial: {}, buzz: null, locked: [], answers: {}, startedAt: 0, endsAt: 0, result: null, picks: {}, active: {}, blocked: [], second: {}, offers: {}, ansEnds: 0, ansExpired: false, j2: null, fast: null, appelNow: false, btOpts: null, btShow: {}, q2: {}, consol: {}, feed: [], jokerEnds: 0, lastWrong: null });
+    clearInterval(qTimer); clearInterval(jTimer); clearTimeout(boardT); clearInterval(aTimer); clearTimeout(oTimer); clearTimeout(j2Cut); clearTimeout(j2End);
   }
   resetRound();
   function selectQ(i) {
@@ -3655,7 +3665,7 @@ function initRegie() {
     if (isBuzz(q)) {
       const corr = btLabel(q);
       if (q.type === 'bt' && q.title) {
-        const labels = shuffle([corr, ...btDistractors(q).slice(0, 3)]);
+        const labels = shuffle([corr, ...btDistractors(q).filter(l => !isSplit(q) || l.includes(' — ')).slice(0, 3)]); // titre + artiste : leurres avec artiste
         G.btOpts = { labels, correct: labels.indexOf(corr) };
         for (const [tid, a] of Object.entries(G.active)) {
           if (a.j === 'choix4') G.btShow[tid] = labels.map((_, i) => i);
@@ -3663,6 +3673,13 @@ function initRegie() {
         }
       }
       G.phase = 'bt_play'; if (q.type === 'bt') spPlay(q);
+      const h2 = Object.keys(G.btShow).find(t => G.active[t].j === 'choix2' && !G.blocked.includes(t));
+      if (h2) {
+        const ans = Math.max(3, S.settings.answerTime || 15);
+        G.j2 = { tid: h2, ends: Date.now() + (3 + ans) * 1000 };
+        j2Cut = setTimeout(() => { if (G.j2 && G.phase === 'bt_play') spPause(); }, 3000); // shortcut: compté depuis le lancement (+ latence Spotify ~0,3 s)
+        j2End = setTimeout(j2Timeout, (3 + ans) * 1000);
+      }
     } else {
       for (const [tid, a] of Object.entries(G.active)) if (a.j === 'choix2') { const w = shuffle(q.options.map((_, i) => i).filter(i => i !== q.correct))[0]; G.q2[tid] = [q.correct, w].sort((x, y) => x - y); }
       G.phase = 'qcm_ask'; G.startedAt = Date.now(); G.endsAt = G.startedAt + q.dur * 1000;
@@ -3673,7 +3690,7 @@ function initRegie() {
     G.played[q.id] = true;
     renderAll();
   }
-  const canBuzz = tid => G.phase === 'bt_play' && S.teams[tid] && !G.locked.includes(tid) && !G.blocked.includes(tid);
+  const canBuzz = tid => G.phase === 'bt_play' && S.teams[tid] && !G.locked.includes(tid) && !G.blocked.includes(tid) && (!G.j2 || G.j2.tid === tid);
   function onBuzz(tid) {
     if (!canBuzz(tid) || G.btShow[tid]) return;
     G.buzz = tid; G.phase = 'bt_buzzed'; G.appelNow = false; spPause(); sfx('buzz'); startAnsTimer(); renderAll();
@@ -3683,6 +3700,7 @@ function initRegie() {
     if (!canBuzz(tid) || !G.btShow[tid] || !G.btShow[tid].includes(i) || !G.btOpts) return;
     const q = cur(); const label = G.btOpts.labels[i];
     if (i === G.btOpts.correct) {
+      clearTimeout(j2Cut); clearTimeout(j2End); G.j2 = null;
       spPause(); G.buzz = tid;
       const pts = award(tid, isSplit(q) ? remainingParts().reduce((a, p) => a + partPts(q, p), 0) : q.pts);
       if (isSplit(q)) { G.found.title = G.found.title || tid; G.found.artist = G.found.artist || tid; }
@@ -3690,7 +3708,7 @@ function initRegie() {
       sfx('good'); setTimeout(spResume, 400); onRevealed(); renderAll();
     } else {
       G.locked.push(tid); G.lastWrong = { name: tname(tid), label, at: Date.now() };
-      wrongHit(tid); consol(tid); sfx('bad'); renderAll();
+      wrongHit(tid); consol(tid); sfx('bad'); if (G.j2 && G.j2.tid === tid) j2Release(); renderAll();
     }
   }
   const isSplit = q => !!(q && q.type === 'bt' && q.split);
@@ -3958,6 +3976,7 @@ function initRegie() {
       const pre = JK.filter(k => st.jk[k] && !isReactive(k)).map(k => JOKERS[k].icon + ' ' + JOKERS[k].name);
       if (pre.length) L.push(['🃏', `Jokers : avant chaque question, vous pouvez en jouer un (${pre.join(', ')}).`]);
       const re = []; if (st.jk.retry && types.has('bt')) re.push('🔁 Seconde chance au blind test (1 fois par partie)');
+      if (st.jk.choix2 && types.has('bt')) L.push(['✌️', 'Joker 2 propositions au blind test : une seule équipe par morceau, la plus rapide à le choisir. Elle a la main d\'office, n\'écoute que 3 secondes puis choisit entre 2 réponses (titre + artiste). Si elle se trompe, les buzzers s\'ouvrent aux autres.']);
       if (st.consolation) L.push(['🎁', 'Une mauvaise réponse peut vous faire gagner un joker surprise !']);
       if (re.length) L.push(['🛟', `En cas de mauvaise réponse, votre téléphone vous propose : ${re.join(' et ')}.`]);
     }
@@ -4015,7 +4034,7 @@ function initRegie() {
       screen: G.screen, phase: G.phase, num: G.idx + 1, total: S.bank.length,
       q: q ? { type: q.type, title: q.title, artist: q.artist, cover: q.cover, text: q.text, answer: q.answer, img: q.img || null, oimg: q.oimg || null, options: q.options, correct: q.correct, dur: q.dur, pts: q.pts } : null,
       buzzName: G.buzz ? tname(G.buzz) : null, appelNow: G.appelNow, ansEnds: G.ansEnds, ansDur: Math.max(3, S.settings.answerTime || 15), ansExpired: G.ansExpired, offerK: G.phase === 'bt_offer' && G.buzz && G.offers[G.buzz] ? G.offers[G.buzz].k : null, fastName: G.fast ? tname(G.fast) : null,
-      lockedNames: G.locked.filter(t => !G.partial[t]).map(tname), found: isSplit(cur()) ? { title: G.found.title ? tname(G.found.title) : null, artist: G.found.artist ? tname(G.found.artist) : null } : null, blockedNames: G.blocked.map(tname),
+      lockedNames: G.locked.filter(t => !G.partial[t]).map(tname), j2: G.phase === 'bt_play' && G.j2 ? tname(G.j2.tid) : null, found: isSplit(cur()) ? { title: G.found.title ? tname(G.found.title) : null, artist: G.found.artist ? tname(G.found.artist) : null } : null, blockedNames: G.blocked.map(tname),
       answered: Object.keys(G.answers).length, nTeams: Object.keys(S.teams).length,
       counts: optCounts(), endsAt: G.endsAt, jokerEnds: G.jokerEnds,
       ready: Object.keys(S.teams).map(t => ({ name: tname(t), av: S.teams[t].av, ok: !!G.picks[t] || !on.has(t) })),
@@ -4062,6 +4081,7 @@ function initRegie() {
       if (ph === 'bt_buzzed') { v.ansRem = Math.max(0, G.ansEnds - Date.now()); v.ansExpired = G.ansExpired; }
       v.buzzName = G.buzz ? tname(G.buzz) : null; v.buzzAv = G.buzz && S.teams[G.buzz] ? S.teams[G.buzz].av : null;
       if (q.type === 'open' && q.img && ['bt_play', 'bt_buzzed', 'bt_reveal'].includes(ph)) v.img = q.img;
+      if (ph === 'bt_play' && G.j2) { if (G.j2.tid === tid) v.j2Mine = true; else v.j2 = tname(G.j2.tid); }
       if (ph === 'bt_play' && G.btShow[tid] && !v.locked && !v.blocked) v.choices = G.btShow[tid].map(i => ({ i, label: G.btOpts.labels[i] }));
       if (G.lastWrong && G.lastWrong.name === t.name && v.locked) v.wrongLabel = G.lastWrong.label;
       if (ph === 'bt_reveal') { v.title = q.title; v.artist = q.artist; v.answer = q.answer; v.gain = (G.result && G.result.gains[tid]) || 0; }
@@ -4216,7 +4236,7 @@ function initRegie() {
     if (isBuzz(q)) {
       if (ph === 'bt_play') {
         h += `<div class="ctrl">${hasMusic() ? '<button data-act="toggle">⏯ Pause / lecture</button>' : ''}<button data-act="reveal">Révéler la réponse</button><button class="ghost" data-act="next">Passer ▶</button></div>
-          <div class="muted">🔔 Buzzers ouverts — en attente d'un buzz…</div>${isSplit(q) && (G.found.title || G.found.artist) ? `<div class="anslist">${['title', 'artist'].map(p => G.found[p] ? `<span class="chip good">✓ ${p === 'title' ? 'Titre' : 'Artiste'} : ${esc(tname(G.found[p]))}</span>` : `<span class="chip">? ${p === 'title' ? 'Titre' : 'Artiste'} à trouver</span>`).join('')}</div>` : ''}`;
+          <div class="muted">${G.j2 ? `✌️ <b class="gold-t">${esc(tname(G.j2.tid))}</b> a la main (joker 2 propositions) : 3 s de morceau puis choix sur son tél. Les buzzers rouvrent s'il se trompe.${hasMusic() ? '' : ' <b>Coupe le morceau après 3 s.</b>'}` : '🔔 Buzzers ouverts — en attente d\'un buzz…'}</div>${isSplit(q) && (G.found.title || G.found.artist) ? `<div class="anslist">${['title', 'artist'].map(p => G.found[p] ? `<span class="chip good">✓ ${p === 'title' ? 'Titre' : 'Artiste'} : ${esc(tname(G.found[p]))}</span>` : `<span class="chip">? ${p === 'title' ? 'Titre' : 'Artiste'} à trouver</span>`).join('')}</div>` : ''}`;
         const chips = [...G.locked.map(t => `<span class="chip bad">${esc(tname(t))} hors-jeu</span>`), ...G.blocked.map(t => `<span class="chip bad">⛔ ${esc(tname(t))} bloquée</span>`), ...Object.keys(G.btShow).filter(t => !G.locked.includes(t)).map(t => `<span class="chip jk">${JOKERS[G.active[t].j].icon} ${esc(tname(t))} choisit sur son tél.</span>`)];
         if (chips.length) h += `<div class="anslist">${chips.join('')}</div>`;
         h += `<div class="kbd" style="margin-top:12px"><b>Espace</b> pause/lecture · <b>R</b> révéler</div>`;
@@ -4283,7 +4303,7 @@ function initRegie() {
   const newOpen = o => Object.assign({ id: uid(), type: 'open', text: '', answer: '', pts: S.settings.qcmPts }, o);
   const newQCM = o => Object.assign({ id: uid(), type: 'qcm', text: '', options: ['', '', '', ''], correct: 0, dur: S.settings.qcmDur, pts: S.settings.qcmPts, bonus: false }, o);
   function modal(html, kind) { MODAL = kind || null; $('#mbox').innerHTML = html; $('#modal').classList.remove('hidden'); const f = $('#mbox input:not([type=checkbox]):not([type=range]), #mbox textarea'); if (f && kind !== 'settings' && kind !== 'sounds' && kind !== 'tjk') f.focus(); }
-  function closeModal() { $('#modal').classList.add('hidden'); ED = null; MODAL = null; }
+  function closeModal() { $('#modal').classList.add('hidden'); if (MODAL === 'similar') { simStop(); SIM = null; } ED = null; MODAL = null; }
   $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
 
   function openEditor(type, i) {
@@ -4472,6 +4492,90 @@ function initRegie() {
     }
     dzRunning = false;
     toast(ko && !ok ? '🎯 Leurres non générés (pas de connexion ?) — la liste de secours sera utilisée' : `🎯 Leurres générés pour ${plural(ok, 'morceau')}${ko ? ` · ${ko} non trouvé${ko > 1 ? 's' : ''}` : ''}`);
+  }
+  /* ---------- ✨ Titres similaires (annuaire Deezer : artistes proches → leurs tubes) ---------- */
+  let SIM = null, simAudio = null;
+  async function findSimilar(seeds, want) {
+    const inBank = new Set(S.bank.filter(o => o.type === 'bt' && o.title).map(o => nrm(cleanTitle(o.title))));
+    const seen = new Set(), out = [], arts = new Map(); // id → artiste, graines d'abord
+    for (const sd of seeds.slice(0, 6)) {
+      try { const hits = (await dz('/search?limit=10&q=' + encodeURIComponent(sd))).data || []; for (const h of hits.slice(0, seeds.length < 3 ? 10 : 1)) if (h.artist) arts.set(h.artist.id, h.artist); } catch (e) {}
+      await wait(120);
+    }
+    if (!arts.size) throw new Error('introuvable');
+    const rel = [];
+    for (const a of [...arts.values()]) {
+      try { rel.push(...((await dz(`/artist/${a.id}/related?limit=15`)).data || [])); } catch (e) {}
+      await wait(120);
+    }
+    for (const a of shuffle(rel)) if (!arts.has(a.id)) arts.set(a.id, a);
+    for (const a of [...arts.values()].slice(0, Math.max(8, want + 4))) {
+      if (out.length >= want * 2) break;
+      try {
+        const tp = (await dz(`/artist/${a.id}/top?limit=6`)).data || []; let n = 0;
+        for (const tr of tp) {
+          const t = cleanTitle(tr.title), k = nrm(t); if (!t || !k || inBank.has(k) || seen.has(k)) continue;
+          seen.add(k); out.push({ title: t, artist: (tr.artist && tr.artist.name) || a.name, cover: (tr.album && (tr.album.cover_medium || tr.album.cover)) || '', preview: tr.preview || '' });
+          if (++n >= 2) break; // 2 tubes max par artiste pour varier
+        }
+      } catch (e) {}
+      await wait(120);
+    }
+    if (!out.length) throw new Error('vide');
+    return out;
+  }
+  function simRounds() { return roundsInfo().map(r => [r.idx, r.idx < 0 ? 'Début du programme (hors manche)' : r.label]); }
+  function openSimilar(i) {
+    const rs = simRounds(); const r = rs.find(x => x[0] === i) || rs[rs.length - 1] || [-1, ''];
+    modal(`<h3>✨ Titres similaires</h3>
+      <p class="muted" style="font-size:13px;margin:0 0 10px">Trouve des morceaux du même style que ceux de la manche (artistes proches, via l'annuaire Deezer). Ils sont ajoutés sans lien Spotify : colle le lien avec ✎ ou lance-les depuis ton logiciel DJ.</p>
+      <label class="f">Manche à compléter</label><select id="sim-r">${rs.length ? rs.map(([v, l]) => `<option value="${v}" ${v === r[0] ? 'selected' : ''}>${esc(l)}</option>`).join('') : '<option value="-1">Programme</option>'}</select>
+      <label class="f" style="margin-top:10px">Partir de (optionnel) — artistes ou morceaux, séparés par des virgules</label><input id="sim-seed" placeholder="Vide = les artistes de la manche (ou son nom si elle est vide)">
+      <label class="f" style="margin-top:10px">Combien de morceaux ?</label><input id="sim-n" type="number" min="1" max="30" value="10" style="width:90px">
+      <div id="sim-res" style="margin-top:12px"></div>
+      <div class="row" style="margin-top:14px;gap:8px"><button class="gold" data-act="simGo">Chercher</button><button class="ghost" data-act="simClose">Fermer</button></div>`, 'similar');
+  }
+  function simSeeds(ri) {
+    const typed = ($('#sim-seed').value || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (typed.length) return typed;
+    const r = roundsInfo().find(x => x.idx === ri); const qs = r ? r.qs.map(k => S.bank[k]) : S.bank;
+    const a = [...new Set(qs.filter(q => q.type === 'bt' && (q.artist || q.title)).map(q => (q.artist || q.title).trim()))];
+    return a.length ? shuffle(a) : (r && r.name ? [r.name] : []);
+  }
+  function renderSim() {
+    const box = $('#sim-res'); if (!box || !SIM) return;
+    if (SIM.busy) { box.innerHTML = '<div class="muted">🔎 Recherche en cours…</div>'; return; }
+    if (!SIM.list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div style="max-height:46vh;overflow:auto;border:1px solid var(--line,#333);border-radius:8px">${SIM.list.map((t, k) => `<label class="row" style="gap:8px;padding:6px 8px;border-bottom:1px solid #222;cursor:pointer">
+        <input type="checkbox" class="sim-ck" data-k="${k}" ${t.on ? 'checked' : ''}>${t.cover ? `<img src="${esc(t.cover)}" alt="" style="width:34px;height:34px;border-radius:4px;object-fit:cover">` : ''}
+        <span class="grow" style="font-size:14px"><b>${esc(t.title)}</b> <span class="muted">— ${esc(t.artist)}</span></span>
+        ${t.preview ? `<button class="sm ghost" data-act="simPlay" data-k="${k}" title="Écouter un extrait">${SIM.playing === k ? '⏸' : '▶'}</button>` : ''}</label>`).join('')}</div>
+      <div class="row" style="margin-top:10px;gap:8px"><button class="gold" data-act="simAdd">Ajouter la sélection à la manche</button><span class="muted" style="font-size:12px">Relance « Chercher » pour d'autres idées</span></div>`;
+    box.querySelectorAll('.sim-ck').forEach(c => c.onchange = () => { SIM.list[+c.dataset.k].on = c.checked; });
+  }
+  const simStop = () => { if (simAudio) { simAudio.pause(); simAudio = null; } if (SIM) SIM.playing = null; };
+  async function simGo() {
+    const ri = +$('#sim-r').value; const want = Math.min(30, Math.max(1, parseInt($('#sim-n').value) || 10));
+    const seeds = simSeeds(ri);
+    if (!seeds.length) { toast('Manche sans nom ni blind test : écris un artiste ou un thème de départ'); return; }
+    simStop(); SIM = { ri, busy: true, list: [] }; renderSim();
+    try {
+      const all = shuffle(await findSimilar(seeds, want));
+      if (!SIM || MODAL !== 'similar') return;
+      SIM.list = all.slice(0, want * 2).map((t, k) => Object.assign(t, { on: k < want }));
+    } catch (e) { toast(e.message === 'introuvable' ? 'Artiste introuvable sur Deezer — essaie un autre nom' : 'Pas de résultat (connexion internet ?)'); }
+    if (SIM) { SIM.busy = false; renderSim(); }
+  }
+  function simAdd() {
+    if (!SIM) return;
+    const pick = SIM.list.filter(t => t.on); if (!pick.length) { toast('Coche au moins un morceau'); return; }
+    const ri = +$('#sim-r').value; const r = roundsInfo().find(x => x.idx === ri);
+    const at = r ? (r.qs.length ? Math.max(...r.qs) + 1 : r.idx + 1) : S.bank.length; // à la fin de la manche choisie
+    const items = pick.map(t => newBT({ title: t.title, artist: t.artist, cover: t.cover }));
+    S.bank.splice(at, 0, ...items); if (G.idx >= at) G.idx += items.length;
+    simStop(); SIM = null; closeModal(); save(); renderAll();
+    toast(`✨ ${plural(items.length, 'morceau')} ajouté${items.length > 1 ? 's' : ''}`);
+    if (S.settings.autoDecoys !== false) autoDecoys(items);
   }
   async function fillMeta(items) {
     for (const q of items) {
@@ -4702,6 +4806,14 @@ Réponse : Thomas, à Venise
     up: d => { const i = +d.i; if (i > 0) { [S.bank[i - 1], S.bank[i]] = [S.bank[i], S.bank[i - 1]]; if (G.idx === i) G.idx--; else if (G.idx === i - 1) G.idx++; renderAll(); } },
     down: d => { const i = +d.i; if (i < S.bank.length - 1) { [S.bank[i + 1], S.bank[i]] = [S.bank[i], S.bank[i + 1]]; if (G.idx === i) G.idx++; else if (G.idx === i + 1) G.idx--; renderAll(); } },
     edit: d => openEditor(null, +d.i),
+    similar: d => openSimilar(d.i != null ? +d.i : (G.idx >= 0 && roundAt(G.idx) ? roundAt(G.idx).idx : null)),
+    simGo: () => simGo(), simAdd: () => simAdd(), simClose: () => { simStop(); SIM = null; closeModal(); },
+    simPlay: (d, e) => {
+      if (e) e.preventDefault(); const k = +d.k; const t = SIM && SIM.list[k]; if (!t) return;
+      const again = SIM.playing === k; simStop(); if (again) { renderSim(); return; }
+      simAudio = new Audio(t.preview); simAudio.volume = 0.8; simAudio.play().catch(() => toast('Extrait indisponible'));
+      simAudio.onended = () => { simStop(); renderSim(); }; SIM.playing = k; renderSim();
+    },
     del: d => { const i = +d.i; if (!confirm(S.bank[i].type === 'round' ? 'Supprimer ce séparateur de manche ? (les questions sont conservées)' : 'Supprimer cette question ?')) return; S.bank.splice(i, 1); if (G.idx === i) { G.idx = -1; G.phase = 'idle'; resetRound(); } else if (G.idx > i) G.idx--; renderAll(); },
     imgPick: (d, e) => {
       if (d.slot !== 'q' && e && (e.shiftKey || e.button === 2) && ED) { ED.q.oimg = [0, 1, 2, 3].map(x => (ED.q.oimg || [])[x] || null); ED.q.oimg[+d.slot] = null; const b = document.querySelector(`.oimg[data-slot="${d.slot}"]`); if (b) b.textContent = '🖼'; return; }
@@ -4859,7 +4971,7 @@ Réponse : Thomas, à Venise
       if (q.type === 'round') {
         const r = rs.find(x => x.idx === i);
         return `<div class="qi round ${i === G.idx ? 'on' : ''} ${SEL.has(q.id) ? 'sel' : ''}" draggable="true" data-id="${q.id}" data-act="sel" data-i="${i}">${cb(q)}<span class="rtag">MANCHE ${r.num}</span><span class="lbl">${esc(q.name || '')}</span><span class="muted" style="font-size:11px">${plural(r.qs.length, 'question')}</span>
-          <span class="qa"><button data-act="edit" data-i="${i}" title="Renommer">✎</button><button data-act="del" data-i="${i}" title="Supprimer la manche (garde les questions)">✕</button></span></div>`;
+          <span class="qa"><button data-act="similar" data-i="${i}" title="Titres similaires : compléter cette manche">✨</button><button data-act="edit" data-i="${i}" title="Renommer">✎</button><button data-act="del" data-i="${i}" title="Supprimer la manche (garde les questions)">✕</button></span></div>`;
       }
       const lbl = q.type === 'bt' ? (q.title ? btLabel(q) : '(titre à compléter)') : (q.text || '(question vide)');
       const wn = (q.type === 'bt' && !q.uri ? '<span class="wn" title="Pas de lien Spotify : tu joueras le morceau depuis ton logiciel DJ">⚠</span>' : '') + (q.type === 'bt' && q.decoys && q.decoys.length ? `<span title="${plural(q.decoys.length, 'leurre')} similaire(s)" style="font-size:11px;opacity:.7">🎯</span>` : '');
@@ -5231,7 +5343,7 @@ function initEcran() {
       else if (ph === 'jokers') h = `${ring(D.jokerEnds, Math.max(1, Math.round((D.jokerEnds - Date.now()) / 1000)))}<div class="e-kicker">${kick}</div><div style="font-size:12vh;margin-top:2vh">🃏</div><div class="e-title" style="font-size:6vw">Jouez vos jokers !</div><div class="e-sub">Choisissez sur votre téléphone · ${D.ready.filter(r => r.ok).length}/${D.ready.length} équipes prêtes</div>
           <div class="e-chips">${capped([...D.ready].sort((a, b) => a.ok - b.ok), 18, r => `<span class="${r.ok ? 'ready' : ''}">${AV(r.av)}${r.ok ? '✓ ' : ''}${esc(r.name)}</span>`)}</div>`;
       else if (ph === 'bt_play' && q.type === 'open') h = `<div class="e-kicker">${kick}</div>${q.img && getA(q.img) ? `<img class="e-qimg" src="${getA(q.img)}" alt="">` : ''}<div class="e-q ${q.img ? 'small' : ''}" style="margin:2vh 0 3vh">${esc(q.text)}</div><div class="e-title" style="font-size:4vw;color:var(--gold2)">🔔 Buzzez pour répondre !</div>${D.lockedNames.length ? `<div class="e-sub muted" style="font-size:1.8vw">Hors-jeu : ${D.lockedNames.map(esc).join(', ')}</div>` : ''}${strip}`;
-      else if (ph === 'bt_play') h = `<div class="e-kicker">${kick}</div><div class="eq">${Array.from({ length: 22 }, (_, i) => `<i style="animation-delay:${(i * 137 % 900) / 1000}s;animation-duration:${0.6 + (i * 53 % 50) / 100}s"></i>`).join('')}</div><div class="e-title" style="font-size:5vw">${D.found && (D.found.title || D.found.artist) ? `Qui trouve ${D.found.title ? 'l\'artiste' : 'le titre'} ?` : 'À vos buzzers !'}</div>${D.found ? `<div class="e-chips" style="margin-top:1vh">${[['title', 'Titre'], ['artist', 'Artiste']].map(([p, l]) => D.found[p] ? `<span class="ready">✓ ${l} · ${esc(D.found[p])}</span>` : `<span>? ${l}</span>`).join('')}</div>` : ''}${D.lockedNames.length ? `<div class="e-sub muted" style="font-size:1.8vw">Hors-jeu : ${D.lockedNames.map(esc).join(', ')}</div>` : ''}${D.lastWrong ? `<div class="e-wrong">✗ ${esc(D.lastWrong.name)} : « ${esc(D.lastWrong.label)} »</div>` : ''}${strip}`;
+      else if (ph === 'bt_play') h = `<div class="e-kicker">${kick}</div><div class="eq">${Array.from({ length: 22 }, (_, i) => `<i style="animation-delay:${(i * 137 % 900) / 1000}s;animation-duration:${0.6 + (i * 53 % 50) / 100}s"></i>`).join('')}</div><div class="e-title" style="font-size:5vw">${D.found && (D.found.title || D.found.artist) ? `Qui trouve ${D.found.title ? 'l\'artiste' : 'le titre'} ?` : (D.j2 ? `✌️ ${esc(D.j2)} a la main !` : 'À vos buzzers !')}</div>${D.j2 ? '<div class="e-sub" style="font-size:2vw">Joker 2 propositions · 3 secondes pour trouver</div>' : ''}${D.found ? `<div class="e-chips" style="margin-top:1vh">${[['title', 'Titre'], ['artist', 'Artiste']].map(([p, l]) => D.found[p] ? `<span class="ready">✓ ${l} · ${esc(D.found[p])}</span>` : `<span>? ${l}</span>`).join('')}</div>` : ''}${D.lockedNames.length ? `<div class="e-sub muted" style="font-size:1.8vw">Hors-jeu : ${D.lockedNames.map(esc).join(', ')}</div>` : ''}${D.lastWrong ? `<div class="e-wrong">✗ ${esc(D.lastWrong.name)} : « ${esc(D.lastWrong.label)} »</div>` : ''}${strip}`;
       else if (ph === 'bt_offer') h = `<div class="e-kicker">${kick}</div>${AV(D.buzzAv, 'e-bigav')}<div class="e-big" style="font-size:6vw">✗ ${esc(D.buzzName)}</div><div class="e-sub" style="margin-top:2vh">${D.offerK ? `Mauvaise réponse… va-t-elle jouer son joker ${JOKERS[D.offerK].icon} ${esc(JOKERS[D.offerK].name)} ?` : 'Mauvaise réponse…'}</div>${strip}`;
       else if (ph === 'bt_buzzed') h = `${D.ansExpired ? '<div class="e-timer"><div class="num" style="font-size:2.4vh;color:#f0a59d">Temps<br>écoulé</div></div>' : ring(D.ansEnds, D.ansDur)}` + (D.appelNow
         ? `<div class="e-kicker">${kick}</div><div style="font-size:10vh">${JOKERS[D.appelNow].icon}</div><div class="e-title" style="font-size:5.5vw;margin:1vh 0">${esc(JOKERS[D.appelNow].name)} !</div>${AV(D.buzzAv, 'e-bigav')}<div class="e-big" style="font-size:6vw">${esc(D.buzzName)}</div><div class="e-sub" style="margin-top:2vh">retente sa chance</div>${strip}`
@@ -5524,7 +5636,8 @@ function initJoueur() {
       if (st.partial) h = `<div style="font-size:56px">🎵</div><div class="j-title res-good">${st.partial === 'title' ? 'Titre trouvé !' : 'Artiste trouvé !'}</div><div class="j-txt">Bien joué ! La main passe aux autres équipes pour ${st.partial === 'title' ? 'l\'artiste' : 'le titre'}.</div>`;
       else if (st.locked) h = `<div class="j-title res-bad">Hors-jeu</div><div class="j-txt">${st.wrongLabel ? '« ' + esc(st.wrongLabel) + ' » n\'était pas la bonne réponse.' : (st.qtype === 'open' ? 'Mauvaise réponse — vous ne pouvez plus jouer sur cette question.' : 'Mauvaise réponse — vous ne pouvez plus jouer sur ce morceau.')}</div>${penalHtml}${consolHtml}`;
       else if (pendingBuzz || pendingPick) h = `<div class="j-title">Envoyé…</div>`;
-      else if (st.choices) h = `${activeBadge}<div class="j-title" style="font-size:30px">C'est quel titre ?</div><div class="j-txt muted" style="font-size:14px">Une seule tentative — le plus rapide gagne</div><div class="j-opts">${st.choices.map(c => `<button class="j-choice" data-bp="${c.i}">${esc(c.label)}</button>`).join('')}</div>`;
+      else if (st.j2) h = `<div style="font-size:54px">✌️</div><div class="j-title">${esc(st.j2)} a la main</div><div class="j-txt">Joker 2 propositions : 3 secondes pour trouver. S'ils se trompent, à vous de buzzer !</div>`;
+      else if (st.choices) h = `${activeBadge}<div class="j-title" style="font-size:30px">${st.j2Mine ? 'Vous avez la main !' : st.found ? 'Quel titre et quel artiste ?' : 'C\'est quel titre ?'}</div><div class="j-txt muted" style="font-size:14px">${st.j2Mine ? '3 secondes d\'écoute, puis choisissez — une seule tentative' : 'Une seule tentative — le plus rapide gagne'}</div><div class="j-opts">${st.choices.map(c => `<button class="j-choice" data-bp="${c.i}">${esc(c.label)}</button>`).join('')}</div>`;
       else h = `${activeBadge}<div class="j-txt muted">${TYPE_NAME[st.qtype]} · ${pos}</div>${st.found && (st.found.title || st.found.artist) ? `<div class="j-active">${st.found.title ? '✓ Titre trouvé par ' + esc(st.found.title) + ' — à vous l\'artiste !' : '✓ Artiste trouvé par ' + esc(st.found.artist) + ' — à vous le titre !'}</div>` : ''}${st.img && getA(st.img) ? `<img class="j-qimg" src="${getA(st.img)}" alt="">` : ''}${st.text ? `<div class="j-q">${esc(st.text)}</div>` : ''}<button class="buzz" id="bz">BUZZ</button><div class="j-txt muted">Appuyez dès que vous reconnaissez !</div>${stolen}`;
     } else if (ph === 'bt_buzzed') {
       const cd = `<div class="j-cd ${st.iBuzzed ? 'big' : ''} ${st.ansExpired ? 'over' : ''}" id="jat">${st.ansExpired ? 'Temps écoulé !' : ''}</div>`;
