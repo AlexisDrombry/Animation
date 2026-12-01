@@ -2570,7 +2570,7 @@ button.sm.bad{background:var(--bad);border-color:var(--bad);color:#fff}
 #ecran{position:fixed;inset:0;align-items:stretch;justify-content:center;flex-direction:column;
   background:radial-gradient(ellipse at 50% 0%,#211a0d 0%,#0a0a0b 55%),#0a0a0b;overflow:hidden;cursor:default}
 #ecran::before{content:"";position:absolute;inset:2.2vh 2.2vw;border:1px solid rgba(201,164,92,.25);border-radius:1.4vw;pointer-events:none}
-.e-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6vh 6vw;text-align:center;position:relative;z-index:1}
+.e-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:6vh 6vw;text-align:center;position:relative;z-index:1;overflow:hidden;min-height:0}
 .e-foot{display:flex;justify-content:space-between;align-items:center;padding:0 4.5vw 4vh;font-size:1.5vw;color:var(--muted);z-index:1}
 .e-foot .brand{font-size:1.9vw}
 .e-kicker{font-size:1.6vw;letter-spacing:.35em;text-transform:uppercase;color:var(--gold)}
@@ -2601,26 +2601,21 @@ button.sm.bad{background:var(--bad);border-color:var(--bad);color:#fff}
 .e-timer{position:absolute;top:5vh;right:5vw;width:14vh;height:14vh}
 .e-timer svg{width:100%;height:100%;transform:rotate(-90deg)}
 .e-timer .num{position:absolute;inset:0;display:grid;place-items:center;font-size:5vh;font-weight:800;color:var(--gold2)}
-.e-count{position:absolute;top:6vh;left:5vw;font-size:1.8vw;color:var(--muted)}
+.e-count{position:absolute;top:3vh;left:5vw;font-size:1.8vw;color:var(--muted)}
 .e-board{width:70vw}
-.e-row{display:flex;align-items:center;gap:2vw;padding:1.6vh 2vw;border-bottom:1px solid rgba(201,164,92,.15);font-size:2.8vw;opacity:0;animation:rowin .5s forwards}
-.e-row .rk{width:5vw;color:var(--gold);font-family:'Cormorant Garamond',serif;font-size:3.6vw;font-weight:700}
+.e-row{display:flex;align-items:center;gap:2vw;padding:.7vh 2vw;border-bottom:1px solid rgba(201,164,92,.15);font-size:min(2.6vw,4.4vh);line-height:1.15;opacity:0;animation:rowin .5s forwards}
+.e-row .rk{width:5vw;color:var(--gold);font-family:'Cormorant Garamond',serif;font-size:min(3vw,4.4vh);line-height:1;font-weight:700}
 .e-row .nm{flex:1;text-align:left;font-weight:700}
 .e-row .pt{font-weight:800;color:var(--gold2);font-variant-numeric:tabular-nums}
 .e-row .gain{font-size:1.8vw;color:#9fe0b6;margin-left:1vw}
-.e-row.top1{font-size:3.6vw}
+.e-row.top1{font-size:min(2.9vw,4.6vh)}
 @keyframes rowin{from{opacity:0;transform:translateY(2vh)}to{opacity:1;transform:none}}
-.e-jstrip{position:absolute;bottom:2vh;left:4vw;right:4vw;display:flex;justify-content:center;gap:1vw;flex-wrap:wrap;font-size:1.6vw}
+.e-jstrip{margin-top:2.5vh;display:flex;justify-content:center;gap:1vw;flex-wrap:wrap;font-size:1.6vw}
 .e-jstrip span{border:1px solid rgba(201,164,92,.45);border-radius:999px;padding:.7vh 1.4vw;background:rgba(20,16,8,.85);color:var(--gold2);animation:rowin .5s both}
 .e-wrong{font-size:2.2vw;color:#f0a59d;margin-top:2vh;animation:rowin .4s both}
 .e-mv{font-size:1.6vw;width:4vw;text-align:center;font-weight:800}
-.e-mv.up{color:#7fd39c}.e-mv.down{color:#f0a59d}.e-mv.eq{color:#555}
+.e-mv.up{color:#7fd39c}.e-mv.down{color:#f0a59d}.e-mv.same{color:#555}
 .e-row .tot{font-size:1.7vw;color:var(--muted);margin-left:1.5vw;font-weight:600}
-.e-live{display:flex;gap:5vw;align-items:center;width:88vw}
-.e-live .left{flex:0 0 34vw;text-align:left}
-.e-live .e-board{flex:1;width:auto}
-.e-live .e-row{font-size:2.2vw;padding:1.1vh 1.6vw}
-.e-live .e-row .rk{font-size:2.8vw}
 .e-podium{display:flex;align-items:flex-end;justify-content:center;gap:2vw;margin-top:3vh}
 .e-pod{width:20vw;text-align:center;animation:rowin .7s both}
 .e-pod .nm{font-size:2.4vw;font-weight:800;margin-bottom:1.2vh}
@@ -2633,10 +2628,10 @@ button.sm.bad{background:var(--bad);border-color:var(--bad);color:#fff}
 .e-rest{display:flex;flex-wrap:wrap;gap:1vw 2.5vw;justify-content:center;margin-top:3vh;font-size:1.7vw;color:var(--muted)}
 .av{display:inline-grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;object-fit:cover;flex:none;line-height:1;vertical-align:middle;overflow:hidden;font-style:normal}
 .team .av{width:28px;height:28px;font-size:16px}
-.e-row .av{width:6vh;height:6vh;font-size:3.6vh}
-.e-live .e-row .av{width:5vh;height:5vh;font-size:3vh}
+.e-row .av{width:4.6vh;height:4.6vh;font-size:2.8vh}
 .e-chips>span{display:inline-flex;align-items:center;gap:.6vw}
 .e-chips .av{width:4.4vh;height:4.4vh;font-size:2.6vh}
+.e-lobby ~ .e-chips>span{font-size:1.4vw;padding:.5vh 1.1vw}.e-lobby ~ .e-chips .av{width:3.6vh;height:3.6vh;font-size:2.1vh}
 .e-bigav{width:28vh!important;height:28vh!important;font-size:16vh!important;margin-bottom:2vh;box-shadow:0 0 0 .6vh var(--gold2),0 0 8vh rgba(201,164,92,.5);animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
 @keyframes pop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
 .e-pod .av{width:13vh;height:13vh;font-size:7.5vh;margin-bottom:1.5vh;box-shadow:0 0 0 .4vh rgba(255,255,255,.15)}
@@ -2700,7 +2695,8 @@ button.sm.bad{background:var(--bad);border-color:var(--bad);color:#fff}
 .e-podium.small .e-pod.p1 .blk{height:20vh}.e-podium.small .e-pod.p2 .blk{height:14vh}.e-podium.small .e-pod.p3 .blk{height:10vh}
 .e-podium.small .e-pod .av{width:11vh;height:11vh;font-size:6.5vh}
 .e-board.two{display:grid;grid-template-columns:1fr 1fr;column-gap:3vw;width:88vw}
-.e-board.two .e-row{font-size:2vw;padding:1vh 1.4vw}.e-board.two .e-row .rk{font-size:2.6vw}.e-board.two .e-row .av{width:4.6vh;height:4.6vh;font-size:2.8vh}
+.e-board.two .e-row{font-size:min(2vw,3.6vh);padding:.6vh 1.4vw}.e-board.two .e-row .rk{font-size:min(2.4vw,4.2vh)}.e-board.two .e-row .av{width:4.4vh;height:4.4vh;font-size:2.6vh}
+.e-chips>span.more,.e-sub .more{border-style:dashed;color:var(--muted);font-style:italic;white-space:nowrap}
 .e-brand{display:flex;align-items:center;gap:1.6vw;justify-content:center;margin-bottom:1.5vh}
 .e-brand img{max-height:11vh;max-width:22vw;object-fit:contain}
 .e-brand .co{font-size:2.2vw;letter-spacing:.12em;text-transform:uppercase;color:var(--gold2);font-weight:700}
@@ -3215,7 +3211,7 @@ function initRegie() {
   const KEY = 'adq_regie_v1';
   const DEF = {
     btPts: 1, btSplit: false, wrongPenalty: true, wrongCount: 3, answerTime: 15, autoFail: false, fastX2: true, autoDecoys: true, decoys: '', offerTime: 10, qcmPts: 1, qcmDur: 20, sfx: true, vol: 80,
-    liveRank: true, autoBoard: true, boardDelay: 5, jokers: true, jokerTime: 20, jokerStock: 1, consolation: true,
+    autoBoard: true, boardDelay: 5, jokers: true, jokerTime: 20, jokerStock: 1, consolation: true,
     jk: { retry: true, choix4: true, choix2: true, vol: true, bonus: true, bloque: true },
     sounds: { buzz: 'b:buzz', good: 'b:good', bad: 'b:bad', start: 'b:start', end: 'b:end', joker: 'b:joker', jokerPhase: 'b:suspense', reveal: 'none', roundEnd: 'b:fanfare', final: 'b:applause', board: 'none', leader: 'b:joker', finRoll: 'b:drum', finWin: 'b:fanfare', finCrowd: 'b:applause' }
   };
@@ -4031,7 +4027,7 @@ function initRegie() {
       board: G.screen === 'board' ? boardView() : null,
       vote: ['vote', 'vote_result'].includes(G.phase) ? voteView() : null,
       fin: G.phase === 'finale' && G.fin ? finView() : null,
-      round: roundView(), multi: hasRounds(), liveRank: S.settings.liveRank !== false,
+      round: roundView(), multi: hasRounds(),
       joinUrl: joinUrlFor(S.code), code: S.code, event: eventView(), rules: G.phase === 'rules' ? rulesList() : null
     };
   }
@@ -4664,7 +4660,6 @@ Réponse : Thomas, à Venise
       <h4>Écran public</h4>
       <div class="setrow"><span class="grow">📊 Classement animé automatiquement après chaque réponse</span><input type="checkbox" data-set="autoBoard" ${s.autoBoard !== false ? 'checked' : ''}></div>
       <div class="setrow"><span class="grow">… affiché combien de secondes après la révélation</span><input type="number" min="1" max="60" data-set="boardDelay" value="${s.boardDelay ?? 5}"></div>
-      <div class="setrow"><span class="grow">Afficher le classement en direct entre les questions</span><input type="checkbox" data-set="liveRank" ${s.liveRank !== false ? 'checked' : ''}></div>
       <h4>Valeurs par défaut des nouvelles questions</h4>
       <h4>Temps de réponse et rapidité</h4>
       <div class="setrow"><span class="grow">⏱ Temps pour répondre quand une équipe a la main (blind test / question ouverte), en secondes</span><input type="number" min="3" max="120" data-set="answerTime" value="${s.answerTime ?? 15}"></div>
@@ -5082,7 +5077,9 @@ function initEcran() {
     setInterval(() => { if (!D) bc.postMessage({ t: 'hello' }); }, 1000);
   }
   const AV = (av, cls) => avHtml(av, getA, cls);
-  const winners = list => list.map(w => `<span class="e-win">${AV(w.av)}${esc(w.name)} +${w.pts}</span>`).join('');
+  // listes d'équipes plafonnées : au-delà, « + N autres » (sinon débordement de l'écran avec beaucoup d'équipes)
+  const capped = (list, max, f) => list.slice(0, max).map(f).join('') + (list.length > max ? `<span class="more">+ ${list.length - max} autre${list.length - max > 1 ? 's' : ''}</span>` : '');
+  const winners = list => capped(list, 3, w => `<span class="e-win">${AV(w.av)}${esc(w.name)} +${w.pts}</span>`);
   document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
   render();
 
@@ -5134,7 +5131,7 @@ function initEcran() {
       return `<div class="e-kicker">Top ${F.N}</div><div class="f-place">${ordF(F.n)} place</div>
         ${suspense ? `<div class="f-q" style="margin-top:3vh">?</div><div class="f-suspense">Roulement de tambour…</div>` : `<div class="f-card" style="margin-top:3vh">${AV(t.av)}</div><div class="f-name">${esc(t.name)}</div><div class="f-score">${pts(t.score)}${t.tie ? ' · ex æquo' : ''}</div>`}${prev}`;
     }
-    return `<div class="e-kicker">Partie terminée</div><div class="e-title" style="font-size:4.6vw">Classement général · Merci à tous ! 🎉</div><div class="e-board ${D.teams.length > 10 ? 'two' : ''}">${board(D.teams, 30, t => t.score, false)}</div>`;
+    return `<div class="e-kicker">Partie terminée</div><div class="e-title" style="font-size:4.6vw">Classement général · Merci à tous ! 🎉</div><div class="e-board ${D.teams.length > 10 ? 'two' : ''}">${board(D.teams, 20, t => t.score, false)}</div>${D.teams.length > 20 ? `<div class="e-more">… et ${D.teams.length - 20} autres équipes</div>` : ''}`;
   }
   function finaleFx(F) {
     if (F.kind !== 'rank' || F.n !== 1 || Date.now() < finLocal.at || finLocal.fx === F.stepId) return;
@@ -5147,7 +5144,7 @@ function initEcran() {
     }, delay);
     burst(300); burst(1800); burst(3600);
   }
-  const mvHtml = m => m > 0 ? `<span class="e-mv up">▲${m}</span>` : m < 0 ? `<span class="e-mv down">▼${-m}</span>` : `<span class="e-mv eq">•</span>`;
+  const mvHtml = m => m > 0 ? `<span class="e-mv up">▲${m}</span>` : m < 0 ? `<span class="e-mv down">▼${-m}</span>` : `<span class="e-mv same">•</span>`; // pas « eq » : déjà pris par l'égaliseur du blind test (22vh de haut)
   function board(list, max, val, moves, extra) {
     if (!list.length) return '<div class="e-sub">Aucune équipe</div>';
     const n = Math.min(list.length, max);
@@ -5178,7 +5175,7 @@ function initEcran() {
     $('#e-footr').textContent = D.screen === 'lobby' ? '' : 'Rejoindre : ' + D.joinUrl.replace(/^https?:\/\//, '');
     const q = D.q; let h = '';
     const scr = D.fin ? 'finale' : (D.screen || ({ idle: 'pause', round_end: 'roundScores', final: 'final' })[D.phase] || null);
-    const strip = D.feed && D.feed.length ? `<div class="e-jstrip">${D.feed.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : '';
+    const strip = D.feed && D.feed.length ? `<div class="e-jstrip">${D.feed.slice(-3).map(f => `<span>${esc(f)}</span>`).join('')}</div>` : '';
     if (scr === 'finale') h = finaleHtml(D.fin);
     else if (D.vote && !D.screen) {
       const V = D.vote; const res = D.phase === 'vote_result'; const tot = Math.max(1, V.cands.reduce((a, c) => a + c.n, 0)); const mx = Math.max(...V.cands.map(c => c.n));
@@ -5194,19 +5191,19 @@ function initEcran() {
     }
     else if (scr === 'lobby') {
       const E = D.event || {};
-      h = `${brandHtml(E)}<div class="e-kicker">${E.title ? 'Blind test &amp; Quiz' : 'Bienvenue'}</div><div class="e-title" style="${E.title ? 'font-size:5.2vw;color:var(--gold2)' : ''}">${E.title ? esc(E.title) : 'Rejoignez la partie'}</div>
+      h = `${brandHtml(E)}<div class="e-kicker">${E.title ? 'Blind test &amp; Quiz' : 'Bienvenue'}${D.teams.length ? ` · ${D.teams.length} équipe${D.teams.length > 1 ? 's' : ''}` : ''}</div><div class="e-title" style="${E.title ? 'font-size:5.2vw;color:var(--gold2)' : ''}">${E.title ? esc(E.title) : 'Rejoignez la partie'}</div>
         <div class="e-lobby"><div class="qrbox">${qrSvg(D.joinUrl)}</div>
         <div style="text-align:left"><div class="e-sub">Scannez le QR code<br>ou allez sur</div><div class="e-sub gold-t" style="font-size:2vw;margin:1.5vh 0">${esc(D.joinUrl.replace(/^https?:\/\//, '').replace(/\?.*$/, ''))}</div><div class="e-sub">Code de la partie</div><div class="e-code">${esc(D.code)}</div></div></div>
-        ${D.teams.length ? `<div class="e-chips">${D.teams.map(t => `<span>${AV(t.av)}${esc(t.name)}</span>`).join('')}</div>` : ''}`;
+        ${D.teams.length ? `<div class="e-chips" style="margin-top:3vh">${capped(D.teams, 10, t => `<span>${AV(t.av)}${esc(t.name)}</span>`)}</div>` : ''}`;
     } else if (scr === 'board' && D.board) {
       const B = D.board;
       if (B.key === boardKeyShown) return;
       boardKeyShown = B.key;
-      const rows = B.rows.slice(0, 10); const n = rows.length;
+      const rows = B.rows.slice(0, 8); const n = rows.length; // 8 lignes + annonces tiennent sur un écran 16:9
       h = `<div class="e-kicker">Classement · ${esc(B.title)}</div>
         <div class="e-callouts">${B.callouts.map((c, i) => `<span class="e-callout" style="animation-delay:${2.4 + i * 0.5}s">${c.i} ${esc(c.t)}</span>`).join('')}</div>
         <div class="e-board anim">${rows.map(r => { const g = r.score - r.prev; return `<div class="e-row ${r.lead ? 'lead' : ''}" data-from="${Math.min(r.from, n)}" data-to="${r.to}"><span class="rk">${r.lead ? '<span class="e-crown">👑</span>' : r.rank}</span>${AV(r.av)}<span class="nm">${esc(r.name)}${streakHtml(r.streak)}</span><span class="pt" data-from="${r.prev}" data-to="${r.score}">${r.score}</span><span class="e-gain ${g < 0 ? 'neg' : ''}">${g ? (g > 0 ? '+' : '−') + Math.abs(g) : ''}</span></div>`; }).join('')}</div>
-        ${B.rows.length > 10 ? `<div class="e-more">… et ${B.rows.length - 10} autre${B.rows.length - 10 > 1 ? 's' : ''} équipe${B.rows.length - 10 > 1 ? 's' : ''}</div>` : ''}`;
+        ${B.rows.length > 8 ? `<div class="e-more">… et ${B.rows.length - 8} autre${B.rows.length - 8 > 1 ? 's' : ''} équipe${B.rows.length - 8 > 1 ? 's' : ''}</div>` : ''}`;
     } else if (scr === 'scores') {
       h = `<div class="e-kicker">${D.phase === 'final' ? 'Partie terminée' : 'Classement'}</div><div class="e-title" style="font-size:5vw">${D.phase === 'final' ? 'Classement final' : 'Classement général'}</div>
         <div class="e-board">${board(D.teams, 10, t => t.score, true)}</div>`;
@@ -5230,12 +5227,9 @@ function initEcran() {
       const ph = D.phase; const pos = D.round ? (D.multi ? `Manche ${D.round.num} · ` : '') + `${D.round.qn}/${D.round.nq}` : D.num;
       const kick = `${TYPE_NAME[q.type]} · ${pos}`;
       const qn = D.round ? D.round.qn : D.num;
-      const showLive = D.liveRank && D.teams.length && D.teams.some(t => t.score !== 0);
-      if (ph === 'ready' && showLive) h = `<div class="e-live"><div class="left"><div class="e-kicker">${D.round && D.multi ? 'Manche ' + D.round.num : 'Classement en direct'}</div><div class="e-big" style="font-size:7vw;margin:2vh 0">${q.type === 'bt' ? 'Morceau' : 'Question'} ${qn}</div><div class="e-sub">${TYPE_NAME[q.type]} · Préparez-vous…</div></div>
-          <div class="e-board">${board(D.teams, 8, t => t.score, true)}</div></div>`;
-      else if (ph === 'ready') h = `<div class="e-kicker">${D.round && D.multi ? 'Manche ' + D.round.num + ' · ' : ''}${TYPE_NAME[q.type]}</div><div class="e-big">${q.type === 'bt' ? 'Morceau' : 'Question'} ${qn}</div><div class="e-sub" style="margin-top:3vh">Préparez-vous…</div>`;
+      if (ph === 'ready') h = `<div class="e-kicker">${D.round && D.multi ? 'Manche ' + D.round.num + ' · ' : ''}${TYPE_NAME[q.type]}</div><div class="e-big">${q.type === 'bt' ? 'Morceau' : 'Question'} ${qn}</div><div class="e-sub" style="margin-top:3vh">Préparez-vous…</div>`;
       else if (ph === 'jokers') h = `${ring(D.jokerEnds, Math.max(1, Math.round((D.jokerEnds - Date.now()) / 1000)))}<div class="e-kicker">${kick}</div><div style="font-size:12vh;margin-top:2vh">🃏</div><div class="e-title" style="font-size:6vw">Jouez vos jokers !</div><div class="e-sub">Choisissez sur votre téléphone · ${D.ready.filter(r => r.ok).length}/${D.ready.length} équipes prêtes</div>
-          <div class="e-chips">${D.ready.map(r => `<span class="${r.ok ? 'ready' : ''}">${AV(r.av)}${r.ok ? '✓ ' : ''}${esc(r.name)}</span>`).join('')}</div>`;
+          <div class="e-chips">${capped([...D.ready].sort((a, b) => a.ok - b.ok), 18, r => `<span class="${r.ok ? 'ready' : ''}">${AV(r.av)}${r.ok ? '✓ ' : ''}${esc(r.name)}</span>`)}</div>`;
       else if (ph === 'bt_play' && q.type === 'open') h = `<div class="e-kicker">${kick}</div>${q.img && getA(q.img) ? `<img class="e-qimg" src="${getA(q.img)}" alt="">` : ''}<div class="e-q ${q.img ? 'small' : ''}" style="margin:2vh 0 3vh">${esc(q.text)}</div><div class="e-title" style="font-size:4vw;color:var(--gold2)">🔔 Buzzez pour répondre !</div>${D.lockedNames.length ? `<div class="e-sub muted" style="font-size:1.8vw">Hors-jeu : ${D.lockedNames.map(esc).join(', ')}</div>` : ''}${strip}`;
       else if (ph === 'bt_play') h = `<div class="e-kicker">${kick}</div><div class="eq">${Array.from({ length: 22 }, (_, i) => `<i style="animation-delay:${(i * 137 % 900) / 1000}s;animation-duration:${0.6 + (i * 53 % 50) / 100}s"></i>`).join('')}</div><div class="e-title" style="font-size:5vw">${D.found && (D.found.title || D.found.artist) ? `Qui trouve ${D.found.title ? 'l\'artiste' : 'le titre'} ?` : 'À vos buzzers !'}</div>${D.found ? `<div class="e-chips" style="margin-top:1vh">${[['title', 'Titre'], ['artist', 'Artiste']].map(([p, l]) => D.found[p] ? `<span class="ready">✓ ${l} · ${esc(D.found[p])}</span>` : `<span>? ${l}</span>`).join('')}</div>` : ''}${D.lockedNames.length ? `<div class="e-sub muted" style="font-size:1.8vw">Hors-jeu : ${D.lockedNames.map(esc).join(', ')}</div>` : ''}${D.lastWrong ? `<div class="e-wrong">✗ ${esc(D.lastWrong.name)} : « ${esc(D.lastWrong.label)} »</div>` : ''}${strip}`;
       else if (ph === 'bt_offer') h = `<div class="e-kicker">${kick}</div>${AV(D.buzzAv, 'e-bigav')}<div class="e-big" style="font-size:6vw">✗ ${esc(D.buzzName)}</div><div class="e-sub" style="margin-top:2vh">${D.offerK ? `Mauvaise réponse… va-t-elle jouer son joker ${JOKERS[D.offerK].icon} ${esc(JOKERS[D.offerK].name)} ?` : 'Mauvaise réponse…'}</div>${strip}`;
@@ -5260,7 +5254,7 @@ function initEcran() {
     if (scr === 'finale') finaleFx(D.fin);
     if (!(scr === 'finale' && D.fin.kind === 'rank' && D.fin.n === 1)) document.querySelectorAll('.confetti').forEach(c => c.remove());
     if (scr === 'board') animateBoard();
-    const pg = $('#e-prog'); const showProg = D.prog && !scr && !['round_end', 'final', 'idle', 'finale'].includes(D.phase) && !(D.phase === 'ready' && D.liveRank && D.teams.some(t => t.score !== 0));
+    const pg = $('#e-prog'); const showProg = D.prog && !scr && !['round_end', 'final', 'idle', 'finale'].includes(D.phase);
     pg.innerHTML = showProg ? (D.prog.rounds.length > 1 ? D.prog.rounds.map(r => `<span class="rp ${r.cur ? 'cur' : ''} ${r.done && !r.cur ? 'done' : ''}">${r.done && !r.cur ? '✓ ' : ''}Manche ${r.num}${r.cur && r.name ? ' · ' + esc(r.name) : ''}</span>`).join('') : '') + (D.prog.dots.length ? `<span class="e-dots">${D.prog.dots.map(x => `<i class="${x === 2 ? 'cur' : x === 1 ? 'done' : ''}"></i>`).join('')}</span>` : '') : '';
     stage.classList.remove('flash');
     if (D.phase === 'bt_buzzed' && !D.screen && prevPhase !== 'bt_buzzed' && prevPhase !== 'bt_offer') { void stage.offsetWidth; stage.classList.add('flash'); }
